@@ -1,5 +1,7 @@
-def read_dat_file(filename):
-
+def read_dat_file():
+    seed = str(input("Choose a seed: "))
+    min_s = str(input("Choose a number of minor specializations: "))
+    filename = "../instances/s" + seed + "m" + min_s + ".dat"
     data = {}
     with open(filename, "r") as f:
         data["seed"] = int(f.readline().split(":")[1])
