@@ -1,0 +1,68 @@
+Instância: ../instances/s55m3.dat
+Tempo de execução: 0.29 segundos
+Pacientes atendidos: 61/61
+Custo operacional: 4
+Desequilíbrio de carga de trabalho: 4.775510204081633
+
+Agendamento:
+Paciente patient0: Ala VAT, Dia 0
+Paciente patient1: Ala VAT, Dia 0
+Paciente patient2: Ala RHK, Dia 0
+Paciente patient3: Ala VAT, Dia 1
+Paciente patient4: Ala TRA, Dia 1
+Paciente patient5: Ala TRA, Dia 1
+Paciente patient6: Ala TRA, Dia 2
+Paciente patient7: Ala TRA, Dia 2
+Paciente patient8: Ala RHK, Dia 2
+Paciente patient9: Ala NKO, Dia 3
+Paciente patient10: Ala VAT, Dia 2
+Paciente patient11: Ala VAT, Dia 2
+Paciente patient12: Ala NKO, Dia 2
+Paciente patient13: Ala RHK, Dia 3
+Paciente patient14: Ala VAT, Dia 3
+Paciente patient15: Ala TRA, Dia 3
+Paciente patient16: Ala NKO, Dia 4
+Paciente patient17: Ala TRA, Dia 4
+Paciente patient18: Ala RHK, Dia 5
+Paciente patient19: Ala VAT, Dia 5
+Paciente patient20: Ala NKO, Dia 6
+Paciente patient21: Ala RHK, Dia 6
+Paciente patient22: Ala NKO, Dia 6
+Paciente patient23: Ala NKO, Dia 6
+Paciente patient24: Ala RHK, Dia 6
+Paciente patient25: Ala TRA, Dia 0
+Paciente patient26: Ala NKO, Dia 0
+Paciente patient27: Ala NKO, Dia 0
+Paciente patient28: Ala RHK, Dia 0
+Paciente patient29: Ala VAT, Dia 0
+Paciente patient30: Ala NKO, Dia 0
+Paciente patient31: Ala RHK, Dia 1
+Paciente patient32: Ala NKO, Dia 2
+Paciente patient33: Ala VAT, Dia 2
+Paciente patient34: Ala VAT, Dia 2
+Paciente patient35: Ala TRA, Dia 3
+Paciente patient36: Ala NKO, Dia 2
+Paciente patient37: Ala TRA, Dia 2
+Paciente patient38: Ala RHK, Dia 4
+Paciente patient39: Ala NKO, Dia 3
+Paciente patient40: Ala RHK, Dia 4
+Paciente patient41: Ala NKO, Dia 4
+Paciente patient42: Ala RHK, Dia 5
+Paciente patient43: Ala RHK, Dia 5
+Paciente patient44: Ala NKO, Dia 5
+Paciente patient45: Ala RHK, Dia 6
+Paciente patient46: Ala NKO, Dia 6
+Paciente patient47: Ala NKO, Dia 0
+Paciente patient48: Ala TRA, Dia 0
+Paciente patient49: Ala VAT, Dia 1
+Paciente patient50: Ala NKO, Dia 3
+Paciente patient51: Ala RHK, Dia 3
+Paciente patient52: Ala VAT, Dia 5
+Paciente patient53: Ala NKO, Dia 5
+Paciente patient54: Ala NKO, Dia 1
+Paciente patient55: Ala NKO, Dia 1
+Paciente patient56: Ala VAT, Dia 2
+Paciente patient57: Ala NKO, Dia 3
+Paciente patient58: Ala VAT, Dia 5
+Paciente patient59: Ala RHK, Dia 5
+Paciente patient60: Ala TRA, Dia 6

@@ -1,0 +1,72 @@
+Instância: ../instances/s224m1.dat
+Tempo de execução: 0.30 segundos
+Pacientes atendidos: 65/65
+Custo operacional: 7
+Desequilíbrio de carga de trabalho: 3.6326530612244894
+
+Agendamento:
+Paciente patient0: Ala TRA, Dia 0
+Paciente patient1: Ala ORT, Dia 1
+Paciente patient2: Ala ORT, Dia 1
+Paciente patient3: Ala TRA, Dia 3
+Paciente patient4: Ala ORT, Dia 3
+Paciente patient5: Ala ORT, Dia 3
+Paciente patient6: Ala ORT, Dia 5
+Paciente patient7: Ala ORT, Dia 5
+Paciente patient8: Ala VAT, Dia 0
+Paciente patient9: Ala VAT, Dia 0
+Paciente patient10: Ala VAT, Dia 0
+Paciente patient11: Ala VAT, Dia 0
+Paciente patient12: Ala VAT, Dia 0
+Paciente patient13: Ala VAT, Dia 0
+Paciente patient14: Ala VAT, Dia 0
+Paciente patient15: Ala VAT, Dia 1
+Paciente patient16: Ala VAT, Dia 1
+Paciente patient17: Ala VAT, Dia 1
+Paciente patient18: Ala VAT, Dia 2
+Paciente patient19: Ala VAT, Dia 1
+Paciente patient20: Ala VAT, Dia 2
+Paciente patient21: Ala VAT, Dia 2
+Paciente patient22: Ala VAT, Dia 2
+Paciente patient23: Ala VAT, Dia 2
+Paciente patient24: Ala VAT, Dia 3
+Paciente patient25: Ala VAT, Dia 5
+Paciente patient26: Ala VAT, Dia 3
+Paciente patient27: Ala VAT, Dia 3
+Paciente patient28: Ala VAT, Dia 4
+Paciente patient29: Ala VAT, Dia 4
+Paciente patient30: Ala VAT, Dia 5
+Paciente patient31: Ala VAT, Dia 6
+Paciente patient32: Ala VAT, Dia 6
+Paciente patient33: Ala ONC, Dia 0
+Paciente patient34: Ala TRA, Dia 0
+Paciente patient35: Ala TRA, Dia 0
+Paciente patient36: Ala TRA, Dia 1
+Paciente patient37: Ala ONC, Dia 1
+Paciente patient38: Ala ONC, Dia 2
+Paciente patient39: Ala ONC, Dia 2
+Paciente patient40: Ala ONC, Dia 2
+Paciente patient41: Ala ONC, Dia 3
+Paciente patient42: Ala TRA, Dia 3
+Paciente patient43: Ala ONC, Dia 3
+Paciente patient44: Ala ONC, Dia 4
+Paciente patient45: Ala ONC, Dia 4
+Paciente patient46: Ala ONC, Dia 3
+Paciente patient47: Ala ONC, Dia 4
+Paciente patient48: Ala ONC, Dia 4
+Paciente patient49: Ala TRA, Dia 4
+Paciente patient50: Ala TRA, Dia 4
+Paciente patient51: Ala ONC, Dia 5
+Paciente patient52: Ala TRA, Dia 6
+Paciente patient53: Ala ONC, Dia 6
+Paciente patient54: Ala ONC, Dia 6
+Paciente patient55: Ala TRA, Dia 6
+Paciente patient56: Ala ORT, Dia 0
+Paciente patient57: Ala VAT, Dia 1
+Paciente patient58: Ala ONC, Dia 1
+Paciente patient59: Ala VAT, Dia 1
+Paciente patient60: Ala ONC, Dia 2
+Paciente patient61: Ala ONC, Dia 3
+Paciente patient62: Ala ORT, Dia 5
+Paciente patient63: Ala ONC, Dia 5
+Paciente patient64: Ala VAT, Dia 6

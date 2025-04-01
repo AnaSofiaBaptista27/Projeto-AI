@@ -1,0 +1,73 @@
+Instância: ../instances/s35m1.dat
+Tempo de execução: 0.30 segundos
+Pacientes atendidos: 66/66
+Custo operacional: 2
+Desequilíbrio de carga de trabalho: 1.6734693877551021
+
+Agendamento:
+Paciente patient0: Ala MKA, Dia 0
+Paciente patient1: Ala ONC, Dia 1
+Paciente patient2: Ala NKO, Dia 1
+Paciente patient3: Ala NKO, Dia 1
+Paciente patient4: Ala NKO, Dia 2
+Paciente patient5: Ala NKO, Dia 2
+Paciente patient6: Ala ONC, Dia 2
+Paciente patient7: Ala NKO, Dia 3
+Paciente patient8: Ala MKA, Dia 3
+Paciente patient9: Ala NKO, Dia 3
+Paciente patient10: Ala ONC, Dia 5
+Paciente patient11: Ala NKO, Dia 4
+Paciente patient12: Ala NKO, Dia 4
+Paciente patient13: Ala ONC, Dia 4
+Paciente patient14: Ala MKA, Dia 5
+Paciente patient15: Ala MKA, Dia 5
+Paciente patient16: Ala ONC, Dia 6
+Paciente patient17: Ala NKO, Dia 6
+Paciente patient18: Ala NKO, Dia 6
+Paciente patient19: Ala MKA, Dia 6
+Paciente patient20: Ala ORT, Dia 0
+Paciente patient21: Ala ORT, Dia 0
+Paciente patient22: Ala ORT, Dia 2
+Paciente patient23: Ala MKA, Dia 3
+Paciente patient24: Ala MKA, Dia 3
+Paciente patient25: Ala MKA, Dia 4
+Paciente patient26: Ala MKA, Dia 4
+Paciente patient27: Ala MKA, Dia 5
+Paciente patient28: Ala ORT, Dia 5
+Paciente patient29: Ala ORT, Dia 0
+Paciente patient30: Ala ORT, Dia 0
+Paciente patient31: Ala ORT, Dia 1
+Paciente patient32: Ala ORT, Dia 1
+Paciente patient33: Ala ORT, Dia 1
+Paciente patient34: Ala ORT, Dia 2
+Paciente patient35: Ala ORT, Dia 2
+Paciente patient36: Ala ORT, Dia 3
+Paciente patient37: Ala ORT, Dia 4
+Paciente patient38: Ala ORT, Dia 4
+Paciente patient39: Ala ORT, Dia 4
+Paciente patient40: Ala ORT, Dia 4
+Paciente patient41: Ala ORT, Dia 4
+Paciente patient42: Ala ORT, Dia 5
+Paciente patient43: Ala ORT, Dia 5
+Paciente patient44: Ala ORT, Dia 5
+Paciente patient45: Ala ORT, Dia 6
+Paciente patient46: Ala ORT, Dia 6
+Paciente patient47: Ala ORT, Dia 6
+Paciente patient48: Ala ONC, Dia 0
+Paciente patient49: Ala ONC, Dia 0
+Paciente patient50: Ala NKO, Dia 0
+Paciente patient51: Ala NKO, Dia 0
+Paciente patient52: Ala ONC, Dia 0
+Paciente patient53: Ala NKO, Dia 0
+Paciente patient54: Ala ONC, Dia 1
+Paciente patient55: Ala ONC, Dia 1
+Paciente patient56: Ala NKO, Dia 1
+Paciente patient57: Ala ONC, Dia 2
+Paciente patient58: Ala ONC, Dia 2
+Paciente patient59: Ala NKO, Dia 2
+Paciente patient60: Ala ONC, Dia 3
+Paciente patient61: Ala ONC, Dia 3
+Paciente patient62: Ala NKO, Dia 3
+Paciente patient63: Ala NKO, Dia 3
+Paciente patient64: Ala NKO, Dia 4
+Paciente patient65: Ala ONC, Dia 5
