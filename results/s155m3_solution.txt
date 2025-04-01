@@ -1,0 +1,66 @@
+Instância: ../instances/s155m3.dat
+Tempo de execução: 0.28 segundos
+Pacientes atendidos: 59/59
+Custo operacional: 3
+Desequilíbrio de carga de trabalho: 2.816326530612245
+
+Agendamento:
+Paciente patient0: Ala TRA, Dia 0
+Paciente patient1: Ala MKA, Dia 0
+Paciente patient2: Ala ONC, Dia 1
+Paciente patient3: Ala MKA, Dia 1
+Paciente patient4: Ala TRA, Dia 2
+Paciente patient5: Ala GYN, Dia 2
+Paciente patient6: Ala GYN, Dia 3
+Paciente patient7: Ala MKA, Dia 4
+Paciente patient8: Ala MKA, Dia 3
+Paciente patient9: Ala TRA, Dia 5
+Paciente patient10: Ala TRA, Dia 5
+Paciente patient11: Ala TRA, Dia 6
+Paciente patient12: Ala MKA, Dia 6
+Paciente patient13: Ala ONC, Dia 6
+Paciente patient14: Ala GYN, Dia 6
+Paciente patient15: Ala GYN, Dia 0
+Paciente patient16: Ala ONC, Dia 0
+Paciente patient17: Ala MKA, Dia 1
+Paciente patient18: Ala ONC, Dia 1
+Paciente patient19: Ala GYN, Dia 1
+Paciente patient20: Ala MKA, Dia 2
+Paciente patient21: Ala GYN, Dia 1
+Paciente patient22: Ala ONC, Dia 2
+Paciente patient23: Ala TRA, Dia 2
+Paciente patient24: Ala GYN, Dia 3
+Paciente patient25: Ala MKA, Dia 3
+Paciente patient26: Ala TRA, Dia 3
+Paciente patient27: Ala MKA, Dia 4
+Paciente patient28: Ala GYN, Dia 4
+Paciente patient29: Ala MKA, Dia 4
+Paciente patient30: Ala ONC, Dia 4
+Paciente patient31: Ala MKA, Dia 4
+Paciente patient32: Ala GYN, Dia 5
+Paciente patient33: Ala MKA, Dia 5
+Paciente patient34: Ala ONC, Dia 5
+Paciente patient35: Ala TRA, Dia 6
+Paciente patient36: Ala TRA, Dia 6
+Paciente patient37: Ala GYN, Dia 6
+Paciente patient38: Ala MKA, Dia 6
+Paciente patient39: Ala ONC, Dia 1
+Paciente patient40: Ala MKA, Dia 1
+Paciente patient41: Ala MKA, Dia 2
+Paciente patient42: Ala ONC, Dia 2
+Paciente patient43: Ala GYN, Dia 2
+Paciente patient44: Ala GYN, Dia 3
+Paciente patient45: Ala GYN, Dia 4
+Paciente patient46: Ala TRA, Dia 0
+Paciente patient47: Ala ONC, Dia 0
+Paciente patient48: Ala ONC, Dia 1
+Paciente patient49: Ala TRA, Dia 2
+Paciente patient50: Ala GYN, Dia 3
+Paciente patient51: Ala TRA, Dia 3
+Paciente patient52: Ala MKA, Dia 3
+Paciente patient53: Ala MKA, Dia 4
+Paciente patient54: Ala MKA, Dia 4
+Paciente patient55: Ala GYN, Dia 5
+Paciente patient56: Ala TRA, Dia 6
+Paciente patient57: Ala TRA, Dia 6
+Paciente patient58: Ala MKA, Dia 6
