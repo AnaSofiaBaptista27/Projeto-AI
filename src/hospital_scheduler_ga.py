@@ -67,7 +67,7 @@ def read_dat_file():
 class HospitalSchedulerGA:
     def __init__(self, data,
                  population_size=100, mutation_rate=0.1,
-                 crossover_rate=0.8, max_generations=100):
+                 crossover_rate=0.8, max_generations=500):
         """
         Initializes the Genetic Algorithm for hospital scheduling.
         Now takes the data dictionary directly.
@@ -176,10 +176,13 @@ class HospitalSchedulerGA:
         # Calculate workload imbalance
         workload_imbalance = self.calculate_workload_imbalance(schedule)
         
+        # Consider overloading patients as non attended
+        attended_patients -= overload_penalty
+
         # Combine objectives with weights
         weight_attended = 1.0
         weight_minor_spec = 0.5  # Negative because we want to minimize
-        weight_overload = -1.0    # Stronger negative weight for overloading
+        weight_overload = -1.0    # Heavy negative weight for overloading
         weight_operational_cost = -0.5  # Negative because we want to minimize
         weight_workload_imbalance = -0.5  # Negative because we want to minimize
         
@@ -206,21 +209,64 @@ class HospitalSchedulerGA:
 
     def calculate_workload_imbalance(self, schedule):
         """
-        Calculates a simplified workload imbalance.
-        This can be improved by considering workload per ward.
+        Calculates workload imbalance across all wards and days.
+        A lower variance indicates a more balanced workload distribution.
         """
-        # This is a placeholder. A more sophisticated calculation
-        # would measure the variance of workload across wards and days.
-        # For simplicity, we'll use the variance of patients per day.
-        daily_counts = [0] * self.data["days"]
-        for assignment in schedule.values():
+        # Track workload per ward per day
+        ward_workload = {}
+        for ward in self.data["ward_details"]:
+            ward_id = ward["ward_id"]
+            # Initialize with carryover workload
+            ward_workload[ward_id] = [ward["carryover_workload"][day] for day in range(self.data["days"])]
+        
+        # Calculate workload for each patient assignment
+        for patient in self.data["patients"]:
+            patient_id = patient["patient_id"]
+            assignment = schedule.get(patient_id)
+            
             if assignment:
-                day = assignment[1]
-                daily_counts[day - 1] += 1
-
-        mean_count = sum(daily_counts) / self.data["days"]
-        variance = sum([(count - mean_count) ** 2 for count in daily_counts]) / self.data["days"]
-        return variance
+                ward_id, admission_day = assignment
+                
+                # Determine workload scaling factor based on specialization match
+                workload_factor = 1.0
+                for ward in self.data["ward_details"]:
+                    if ward["ward_id"] == ward_id:
+                        # Check if this is a minor specialization assignment
+                        if ward["major_specialisation"] != patient["specialisation"]:
+                            # Find the scaling factor for this specialization
+                            for specialism in self.data["specialisms"]:
+                                if specialism["specialism_id"] == patient["specialisation"]:
+                                    workload_factor = specialism["workload_scaling_factor"]
+                                    break
+                        break
+                
+                # Add workload for each day of the patient's stay
+                for day_offset in range(patient["length_of_stay"]):
+                    stay_day = admission_day + day_offset
+                    if stay_day < self.data["days"]:
+                        # Apply workload factor to the patient's daily workload
+                        if day_offset < len(patient["workload_per_day"]):
+                            scaled_workload = patient["workload_per_day"][day_offset] * workload_factor
+                            ward_workload[ward_id][stay_day] += scaled_workload
+        
+        # Calculate normalized ward workloads (as percentage of capacity)
+        normalized_workloads = []
+        for ward in self.data["ward_details"]:
+            ward_id = ward["ward_id"]
+            capacity = ward["workload_capacity"]
+            for day in range(self.data["days"]):
+                # Calculate workload as percentage of capacity
+                if capacity > 0:  # Avoid division by zero
+                    utilization = ward_workload[ward_id][day] / capacity
+                    normalized_workloads.append(utilization)
+        
+        # Calculate variance of the normalized workloads
+        if normalized_workloads:
+            mean_utilization = sum(normalized_workloads) / len(normalized_workloads)
+            variance = sum((util - mean_utilization) ** 2 for util in normalized_workloads) / len(normalized_workloads)
+            return variance
+        
+        return 0.0  # If no workload data, return zero imbalance
 
     def selection(self, population, fitness_values):
         """
@@ -285,8 +331,8 @@ class HospitalSchedulerGA:
             # 1. Evaluate fitness
             fitness_values = [self.fitness_function(schedule)
                               for schedule in self.population]
-            for value in fitness_values:
-                print(f"    Fitness values for generation {generation + 1} = {value} ")
+            # for value in fitness_values:
+            #     print(f"    Fitness values for generation {generation + 1} = {value} ")
 
             # 2. Update best solution
             best_index = max(range(len(self.population)),
