@@ -103,46 +103,92 @@ class HospitalSchedulerGA:
         return population
 
     def get_available_wards(self, patient):
-        """
-        Returns a list of ward IDs that can admit the patient based on
-        specialization requirements.
-        """
-        available_wards = []
+        """Returns a list of ward IDs that can admit the patient, prioritizing major specializations."""
+        major_wards = []
+        minor_wards = []
+        
         for ward in self.data["ward_details"]:
-            if ward["major_specialisation"] == patient["specialisation"] or \
-               patient["specialisation"] in ward["minor_specialisations"]:
-                available_wards.append(ward["ward_id"])
-        return available_wards
+            if ward["major_specialisation"] == patient["specialisation"]:
+                major_wards.append(ward["ward_id"])
+            elif patient["specialisation"] in ward["minor_specialisations"]:
+                minor_wards.append(ward["ward_id"])
+                
+        return major_wards + minor_wards
 
-    def     fitness_function(self, schedule):
+    def fitness_function(self, schedule):
         """
         Evaluates the fitness of a schedule based on the objectives.
+        Includes penalties for minor specialization assignments and ward overloading.
         """
-        attended_patients = 0
-        operational_cost = 0
-        workload_imbalance = 0
+        attended_patients = 0 # Counter for Attended Patients
+        minor_patients = 0 # Counter for Attended Patients in minor specialization
+        overload_penalty = 0 # Counter for Attended Patients that are overloading the bed capacity
+        operational_cost = 0 # Operational Cost calculation
+        workload_imbalance = 0 # Workload imbalance calculation
 
-        # 1. Calculate attended patients
-        for patient_id, assignment in schedule.items():
-            if assignment is not None:
+        # Track bed usage per ward per day
+        ward_bed_usage = {}
+        for ward in self.data["ward_details"]:
+            ward_id = ward["ward_id"]
+            ward_bed_usage[ward_id] = [ward["carryover_patients"][day] for day in range(self.data["days"])]
+        
+        # Calculate attended patients and update bed usage
+        for patient in self.data["patients"]:
+            patient_id = patient["patient_id"]
+            assignment = schedule.get(patient_id)
+            
+            if assignment:
                 attended_patients += 1
-
-        # 2. Calculate Operational Cost
+                ward_id, admission_day = assignment
+                
+                # Check if assigned to minor specialization ward
+                is_minor = True  # Assume minor until proven major
+                for ward in self.data["ward_details"]:
+                    if ward["ward_id"] == ward_id:
+                        if ward["major_specialisation"] == patient["specialisation"]:
+                            is_minor = False
+                        break
+                
+                if is_minor:
+                    minor_patients += 1
+                    attended_patients -= 1  # Penalty for minor specialization assignment
+                
+                # Update bed usage for patient's stay
+                for day_offset in range(patient["length_of_stay"]):
+                    day = admission_day + day_offset
+                    if day < self.data["days"]:
+                        ward_bed_usage[ward_id][day] += 1
+        
+        # Calculate overload penalty
+        for ward in self.data["ward_details"]:
+            ward_id = ward["ward_id"]
+            bed_capacity = ward["bed_capacity"]
+            
+            for day in range(self.data["days"]):
+                # Calculate how many beds are over capacity
+                overload = max(0, ward_bed_usage[ward_id][day] - bed_capacity)
+                if overload > 0:
+                    overload_penalty += overload  # Penalty for each patient over capacity
+        
+        # Calculate operational cost
         operational_cost = self.calculate_operational_cost(schedule)
-
-        # 3. Calculate Workload Imbalance
+        
+        # Calculate workload imbalance
         workload_imbalance = self.calculate_workload_imbalance(schedule)
-
-        # Combine objectives (example: weighted sum)
-        # You'll need to tune these weights
+        
+        # Combine objectives with weights
         weight_attended = 1.0
+        weight_minor_spec = 0.5  # Negative because we want to minimize
+        weight_overload = -1.0    # Stronger negative weight for overloading
         weight_operational_cost = -0.5  # Negative because we want to minimize
         weight_workload_imbalance = -0.5  # Negative because we want to minimize
-
+        
         fitness = (weight_attended * attended_patients +
-                   weight_operational_cost * operational_cost +
-                   weight_workload_imbalance * workload_imbalance)
-
+                weight_minor_spec * minor_patients +
+                weight_overload * overload_penalty +
+                weight_operational_cost * operational_cost +
+                weight_workload_imbalance * workload_imbalance)
+        
         return fitness
 
     def calculate_operational_cost(self, schedule):
@@ -239,8 +285,8 @@ class HospitalSchedulerGA:
             # 1. Evaluate fitness
             fitness_values = [self.fitness_function(schedule)
                               for schedule in self.population]
-            # for value in fitness_values:
-            #     print(f"    Fitness values for generation {generation + 1} = {value} ")
+            for value in fitness_values:
+                print(f"    Fitness values for generation {generation + 1} = {value} ")
 
             # 2. Update best solution
             best_index = max(range(len(self.population)),
