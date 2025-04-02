@@ -61,105 +61,123 @@ def read_dat_file():
         print(f"An error occurred while processing '{filename}': {e}")
         return None
 
-def initialize_schedule(data):
-    schedule = {}
-    for patient in data["patients"]:
-        available_wards = get_available_wards(data, patient)
-        if available_wards:
-            ward_id = random.choice(available_wards)
-            day = random.randint(patient["earliest_admission"],
-                                 patient["latest_admission"])
-            schedule[patient["patient_id"]] = (ward_id, day)
-        else:
-            schedule[patient["patient_id"]] = None
-    return schedule
+
 
 def get_available_wards(data, patient):
-    available_wards = []
+    """
+    Retorna uma lista de enfermarias compatíveis com a especialização do paciente.
+    """
+    compatible_wards = []
     for ward in data["ward_details"]:
-        if ward["major_specialisation"] == patient["specialisation"] or \
-           patient["specialisation"] in ward["minor_specialisations"]:
-            available_wards.append(ward["ward_id"])
-    return available_wards
+        if (patient["specialisation"] == ward["major_specialisation"] or
+            patient["specialisation"] in ward["minor_specialisations"]):
+            compatible_wards.append(ward)
+    return compatible_wards
+
+def initialize_valid_schedule(data):
+    """
+    Inicializa um agendamento válido garantindo que os pacientes sejam alocados em enfermarias
+    compatíveis e sem exceder a capacidade de camas, priorizando aqueles que precisam entrar mais cedo.
+    """
+    schedule = {}
+    ward_occupancy = {ward["ward_id"]: [0] * data["days"] for ward in data["ward_details"]}
+    
+    patients = sorted(data["patients"], key=lambda p: p["earliest_admission"])  # Ordena os pacientes por data de admissão
+    
+    for patient in patients:
+        valid_allocations = []
+        compatible_wards = get_available_wards(data, patient)
+        
+        for ward in compatible_wards:
+            for day in range(patient["earliest_admission"], patient["latest_admission"] + 1):
+                if all(ward_occupancy[ward["ward_id"]][d] < ward["bed_capacity"] for d in range(day, min(day + patient["length_of_stay"], data["days"]))):
+                    valid_allocations.append((ward["ward_id"], day))
+        
+        if valid_allocations:
+            chosen_ward, chosen_day = random.choice(valid_allocations)
+            schedule[patient["patient_id"]] = (chosen_ward, chosen_day)
+            for d in range(chosen_day, min(chosen_day + patient["length_of_stay"], data["days"])):
+                ward_occupancy[chosen_ward][d] += 1
+        else:
+            schedule[patient["patient_id"]] = None  # Se não for possível alocar
+    
+    return schedule
+
 
 def fitness_function(data, schedule):
-    attended_patients = 0
-    operational_cost = 0
-    workload_imbalance = 0
-
-    # 1. Calculate attended patients
-    for assignment in schedule.values():
-        if assignment is not None:
-            attended_patients += 1
-
-    # 2. Calculate Operational Cost (simplified)
+    """
+    Avalia a qualidade de um agendamento com base em três critérios:
+    1. Número de pacientes atendidos
+    2. Custo operacional (atraso na admissão)
+    3. Desbalanceamento de carga de trabalho entre enfermarias
+    """
+    attended_patients = sum(1 for assignment in schedule.values() if assignment is not None)
     operational_cost = calculate_operational_cost(data, schedule)
-
-    # 3. Calculate Workload Imbalance (simplified)
     workload_imbalance = calculate_workload_imbalance(data, schedule)
-
-    # Combine objectives (example: weighted sum)
+    
+    # Combinação dos critérios com pesos ajustáveis
     weight_attended = 1.0
-    weight_operational_cost = -0.5
-    weight_workload_imbalance = -0.5
-
+    weight_operational_cost = -0.5  # Penaliza custos operacionais
+    weight_workload_imbalance = -0.5  # Penaliza desbalanceamento
+    
     fitness = (weight_attended * attended_patients +
                weight_operational_cost * operational_cost +
                weight_workload_imbalance * workload_imbalance)
-
     return fitness
 
 def calculate_operational_cost(data, schedule):
-    total_delay = 0
-    for patient in data["patients"]:
-        assignment = schedule.get(patient["patient_id"])
-        if assignment:
-            assigned_day = assignment[1]
-            delay = assigned_day - patient["earliest_admission"]
-            total_delay += max(0, delay)
+    """
+    Calcula o custo operacional com base no atraso de admissão dos pacientes.
+    """
+    total_delay = sum(
+        max(0, assignment[1] - patient["earliest_admission"])
+        for patient in data["patients"]
+        if (assignment := schedule.get(patient["patient_id"]))
+    )
     return total_delay
 
 def calculate_workload_imbalance(data, schedule):
+    """
+    Mede o desbalanceamento da carga de trabalho entre os dias de internamento.
+    """
     daily_counts = [0] * data["days"]
     for assignment in schedule.values():
         if assignment:
-            day = assignment[1]
-            daily_counts[day - 1] += 1
-
+            daily_counts[assignment[1] - 1] += 1
     mean_count = sum(daily_counts) / data["days"]
-    variance = sum([(count - mean_count) ** 2 for count in daily_counts]) / data["days"]
-    return variance
+    return sum((count - mean_count) ** 2 for count in daily_counts) / data["days"]
 
 def get_neighbor(data, schedule):
+    """
+    Gera uma solução vizinha alterando aleatoriamente a enfermaria ou dia de um paciente.
+    """
     neighbor = schedule.copy()
     patient_id = random.choice(list(neighbor.keys()))
     patient = next(p for p in data["patients"] if p["patient_id"] == patient_id)
-    
     available_wards = get_available_wards(data, patient)
     if available_wards:
         new_ward = random.choice(available_wards)
-        new_day = random.randint(patient["earliest_admission"],
-                                 patient["latest_admission"])
+        new_day = random.randint(patient["earliest_admission"], patient["latest_admission"])
         neighbor[patient_id] = (new_ward, new_day)
     return neighbor
 
-def simulated_annealing(data, initial_temperature, cooling_rate,
-                         iterations):
-    current_schedule = initialize_schedule(data)
+def simulated_annealing(data, initial_temperature, cooling_rate, iterations):
+    """
+    Executa o algoritmo Simulated Annealing para encontrar uma solução otimizada.
+    """
+    current_schedule = initialize_valid_schedule(data)
     best_schedule = current_schedule.copy()
     current_fitness = fitness_function(data, current_schedule)
     best_fitness = current_fitness
-
     temperature = initial_temperature
-
+    
     for i in range(iterations):
         neighbor_schedule = get_neighbor(data, current_schedule)
         neighbor_fitness = fitness_function(data, neighbor_schedule)
-
+        
         if neighbor_fitness > current_fitness:
             current_schedule = neighbor_schedule
             current_fitness = neighbor_fitness
-
             if current_fitness > best_fitness:
                 best_schedule = current_schedule
                 best_fitness = current_fitness
@@ -168,28 +186,112 @@ def simulated_annealing(data, initial_temperature, cooling_rate,
             if random.random() < probability:
                 current_schedule = neighbor_schedule
                 current_fitness = neighbor_fitness
-
+        
         temperature *= cooling_rate
-        print(f"Iteration {i + 1}: Best Fitness = {best_fitness}, Temperature = {temperature}")
-
+        print(f"Iteração {i + 1}: Melhor Fitness = {best_fitness:.4f}, Temperatura = {temperature:.2f}")
+        
         if temperature < 1:
             break
-
-    print("\n---Simulated Annealing Results---")
-    print("Best Fitness:", best_fitness)
-    print("Best Schedule:", best_schedule)
+    
+    print("\n--- Resultado Final do Simulated Annealing ---")
+    print(f"Melhor Fitness: {best_fitness:.4f}\n")
     return best_schedule
 
+def get_neighbor_hill_climbing(data, schedule):
+    """
+    Gera uma solução vizinha alterando aleatoriamente a enfermaria ou dia de um paciente.
+    """
+    neighbor = schedule.copy()
+    patient_id = random.choice(list(neighbor.keys()))
+    patient = next(p for p in data["patients"] if p["patient_id"] == patient_id)
+    available_wards = get_available_wards(data, patient)
+    
+    if available_wards:
+        # Alterar aleatoriamente a enfermaria e o dia do paciente
+        new_ward = random.choice(available_wards)
+        new_day = random.randint(patient["earliest_admission"], patient["latest_admission"])
+        neighbor[patient_id] = (new_ward, new_day)
+    
+    return neighbor
+
+
+
+def hill_climbing(data, initial_schedule, max_iterations=10000):
+    """
+    Executa o algoritmo Hill Climbing para encontrar uma solução otimizada.
+    """
+    current_schedule = initial_schedule
+    current_fitness = fitness_function(data, current_schedule)
+    best_schedule = current_schedule
+    best_fitness = current_fitness
+
+    print("Iniciando Hill Climbing...")
+    
+    for i in range(max_iterations):
+        neighbor_schedule = get_neighbor_hill_climbing(data, current_schedule)
+        neighbor_fitness = fitness_function(data, neighbor_schedule)
+        
+        # Se a solução vizinha for melhor, atualiza a solução atual
+        if neighbor_fitness > current_fitness:
+            current_schedule = neighbor_schedule
+            current_fitness = neighbor_fitness
+            
+            # Atualiza a melhor solução encontrada
+            if current_fitness > best_fitness:
+                best_schedule = current_schedule
+                best_fitness = current_fitness
+        
+        print(f"Iteração {i + 1}: Melhor Fitness = {best_fitness:.4f}")
+        
+        # Se não houver melhoria na solução, encerra
+        if neighbor_fitness <= current_fitness:
+            break
+    
+    print("\n--- Resultado Final do Hill Climbing ---")
+    print(f"Melhor Fitness: {best_fitness:.4f}\n")
+    return best_schedule
+
+
+
+def main():
+    while True:
+        print("\nMenu de Opções:")
+        print("1 - Executar Solução Inicial")
+        print("2 - Executar Simulated Annealing")
+        print("3 - Executar Hill Climbing")
+        print("4 - Sair")
+        
+        escolha = input("Escolha uma opção: ")
+        
+        if escolha == "1":
+            data = read_dat_file()
+            if data:
+                schedule = initialize_valid_schedule(data)
+                best_fitness = fitness_function(data, schedule)
+                print("Solução inicial gerada com sucesso.")
+                print(f"Custo final da solução inicial: {best_fitness:.4f}")
+
+        elif escolha == "2":
+            data = read_dat_file()
+            if data:
+                initial_temperature = 1000
+                cooling_rate = 0.995
+                iterations = 10000
+                best_schedule = simulated_annealing(data, initial_temperature, cooling_rate, iterations)
+                print("Simulated Annealing concluído.")
+
+        elif escolha == "3":
+            data = read_dat_file()
+            if data:
+                initial_schedule = initialize_valid_schedule(data)
+                best_schedule = hill_climbing(data, initial_schedule)
+                print("Hill Climbing concluído.")
+
+        elif escolha == "4":
+            print("Saindo...")
+            break
+        else:
+            print("Opção inválida. Tente novamente.")
+
 if __name__ == "__main__":
-    # Load data using the parser
-    data = read_dat_file()
-
-    if data:
-        # Simulated Annealing parameters
-        initial_temperature = 1000
-        cooling_rate = 0.95
-        iterations = 10000
-
-        # Run Simulated Annealing
-        best_schedule_sa = simulated_annealing(data, initial_temperature,
-                                               cooling_rate, iterations)
+    main()
