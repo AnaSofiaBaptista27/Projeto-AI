@@ -67,7 +67,7 @@ def read_dat_file():
 class HospitalSchedulerGA:
     def __init__(self, data,
                  population_size=100, mutation_rate=0.1,
-                 crossover_rate=0.8, max_generations=500):
+                 crossover_rate=0.8, max_generations=300):
         """
         Initializes the Genetic Algorithm for hospital scheduling.
         Now takes the data dictionary directly.
@@ -540,4 +540,4 @@ if __name__ == "__main__":
         
         # Validate the final schedule
         is_valid, validation_report = validate_schedule(best_schedule, data)
-        print_validation_results(is_valid, validation_report)
+        print_validation_results(data, is_valid, validation_report)

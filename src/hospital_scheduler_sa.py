@@ -4,7 +4,7 @@ import math
 def read_dat_file():
     seed = str(input("Choose a seed: "))
     min_s = str(input("Choose a number of minor specializations: "))
-    filename = "instances/s" + seed + "m" + min_s + ".dat"
+    filename = "../instances/s" + seed + "m" + min_s + ".dat"
     data = {}
     try:
         with open(filename, "r") as f:
@@ -64,15 +64,17 @@ def read_dat_file():
 
 
 def get_available_wards(data, patient):
-    """
-    Retorna uma lista de enfermarias compatíveis com a especialização do paciente.
-    """
-    compatible_wards = []
-    for ward in data["ward_details"]:
-        if (patient["specialisation"] == ward["major_specialisation"] or
-            patient["specialisation"] in ward["minor_specialisations"]):
-            compatible_wards.append(ward)
-    return compatible_wards
+        """Returns a list of ward IDs that can admit the patient, prioritizing major specializations."""
+        major_wards = []
+        minor_wards = []
+        
+        for ward in data["ward_details"]:
+            if ward["major_specialisation"] == patient["specialisation"]:
+                major_wards.append(ward["ward_id"])
+            elif patient["specialisation"] in ward["minor_specialisations"]:
+                minor_wards.append(ward["ward_id"])
+                
+        return major_wards + minor_wards
 
 def initialize_valid_schedule(data):
     """
@@ -81,17 +83,17 @@ def initialize_valid_schedule(data):
     """
     schedule = {}
     ward_occupancy = {ward["ward_id"]: [0] * data["days"] for ward in data["ward_details"]}
+    ward_bed_capacity = {ward["ward_id"]: ward["bed_capacity"] for ward in data["ward_details"]}
     
     patients = sorted(data["patients"], key=lambda p: p["earliest_admission"])  # Ordena os pacientes por data de admissão
     
     for patient in patients:
         valid_allocations = []
         compatible_wards = get_available_wards(data, patient)
-        
         for ward in compatible_wards:
             for day in range(patient["earliest_admission"], patient["latest_admission"] + 1):
-                if all(ward_occupancy[ward["ward_id"]][d] < ward["bed_capacity"] for d in range(day, min(day + patient["length_of_stay"], data["days"]))):
-                    valid_allocations.append((ward["ward_id"], day))
+                if all(ward_occupancy[ward][d] < ward_bed_capacity[ward] for d in range(day, min(day + patient["length_of_stay"], data["days"]))):
+                    valid_allocations.append((ward, day))
         
         if valid_allocations:
             chosen_ward, chosen_day = random.choice(valid_allocations)
@@ -106,46 +108,156 @@ def initialize_valid_schedule(data):
 
 def fitness_function(data, schedule):
     """
-    Avalia a qualidade de um agendamento com base em três critérios:
-    1. Número de pacientes atendidos
-    2. Custo operacional (atraso na admissão)
-    3. Desbalanceamento de carga de trabalho entre enfermarias
+    Evaluates the fitness of a schedule based on the objectives.
+    Includes penalties for minor specialization assignments and ward overloading.
     """
-    attended_patients = sum(1 for assignment in schedule.values() if assignment is not None)
+    attended_patients = 0 # Counter for Attended Patients
+    minor_patients = 0 # Counter for Attended Patients in minor specialization
+    overload_penalty = 0 # Counter for Attended Patients that are overloading the bed capacity
+    operational_cost = 0 # Operational Cost calculation
+    workload_imbalance = 0 # Workload imbalance calculation
+
+    # Track bed usage per ward per day
+    ward_bed_usage = {}
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        ward_bed_usage[ward_id] = [ward["carryover_patients"][day] for day in range(data["days"])]
+    
+    # Calculate attended patients and update bed usage
+    for patient in data["patients"]:
+        patient_id = patient["patient_id"]
+        assignment = schedule.get(patient_id)
+        
+        if assignment:
+            attended_patients += 1
+            ward_id, admission_day = assignment
+            
+            # Check if assigned to minor specialization ward
+            is_minor = True  # Assume minor until proven major
+            for ward in data["ward_details"]:
+                if ward["ward_id"] == ward_id:
+                    if ward["major_specialisation"] == patient["specialisation"]:
+                        is_minor = False
+                    break
+            
+            if is_minor:
+                minor_patients += 1
+                attended_patients -= 1  # Penalty for minor specialization assignment
+            
+            # Update bed usage for patient's stay
+            for day_offset in range(patient["length_of_stay"]):
+                day = admission_day + day_offset
+                if day < data["days"]:
+                    ward_bed_usage[ward_id][day] += 1
+    
+    # Calculate overload penalty
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        bed_capacity = ward["bed_capacity"]
+        
+        for day in range(data["days"]):
+            # Calculate how many beds are over capacity
+            overload = max(0, ward_bed_usage[ward_id][day] - bed_capacity)
+            if overload > 0:
+                overload_penalty += overload  # Penalty for each patient over capacity
+    
+    # Calculate operational cost
     operational_cost = calculate_operational_cost(data, schedule)
+    
+    # Calculate workload imbalance
     workload_imbalance = calculate_workload_imbalance(data, schedule)
     
-    # Combinação dos critérios com pesos ajustáveis
+    # Consider overloading patients as non attended
+    attended_patients -= overload_penalty
+
+    # Combine objectives with weights
     weight_attended = 1.0
-    weight_operational_cost = -0.5  # Penaliza custos operacionais
-    weight_workload_imbalance = -0.5  # Penaliza desbalanceamento
+    weight_minor_spec = 0.5  # Negative because we want to minimize
+    weight_overload = -1.0    # Heavy negative weight for overloading
+    weight_operational_cost = -0.5  # Negative because we want to minimize
+    weight_workload_imbalance = -0.5  # Negative because we want to minimize
     
     fitness = (weight_attended * attended_patients +
-               weight_operational_cost * operational_cost +
-               weight_workload_imbalance * workload_imbalance)
+            weight_minor_spec * minor_patients +
+            weight_overload * overload_penalty +
+            weight_operational_cost * operational_cost +
+            weight_workload_imbalance * workload_imbalance)
+    
     return fitness
 
 def calculate_operational_cost(data, schedule):
     """
-    Calcula o custo operacional com base no atraso de admissão dos pacientes.
+    Calculates a simplified operational cost based on patient delays.
     """
-    total_delay = sum(
-        max(0, assignment[1] - patient["earliest_admission"])
-        for patient in data["patients"]
-        if (assignment := schedule.get(patient["patient_id"]))
-    )
+    total_delay = 0
+    for patient in data["patients"]:
+        assignment = schedule.get(patient["patient_id"])
+        if assignment:
+            assigned_day = assignment[1]
+            delay = assigned_day - patient["earliest_admission"]
+            total_delay += max(0, delay)  # Delay cannot be negative
     return total_delay
 
 def calculate_workload_imbalance(data, schedule):
     """
-    Mede o desbalanceamento da carga de trabalho entre os dias de internamento.
+    Calculates workload imbalance across all wards and days.
+    A lower variance indicates a more balanced workload distribution.
     """
-    daily_counts = [0] * data["days"]
-    for assignment in schedule.values():
+    # Track workload per ward per day
+    ward_workload = {}
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        # Initialize with carryover workload
+        ward_workload[ward_id] = [ward["carryover_workload"][day] for day in range(data["days"])]
+    
+    # Calculate workload for each patient assignment
+    for patient in data["patients"]:
+        patient_id = patient["patient_id"]
+        assignment = schedule.get(patient_id)
+        
         if assignment:
-            daily_counts[assignment[1] - 1] += 1
-    mean_count = sum(daily_counts) / data["days"]
-    return sum((count - mean_count) ** 2 for count in daily_counts) / data["days"]
+            ward_id, admission_day = assignment
+            
+            # Determine workload scaling factor based on specialization match
+            workload_factor = 1.0
+            for ward in data["ward_details"]:
+                if ward["ward_id"] == ward_id:
+                    # Check if this is a minor specialization assignment
+                    if ward["major_specialisation"] != patient["specialisation"]:
+                        # Find the scaling factor for this specialization
+                        for specialism in data["specialisms"]:
+                            if specialism["specialism_id"] == patient["specialisation"]:
+                                workload_factor = specialism["workload_scaling_factor"]
+                                break
+                    break
+            
+            # Add workload for each day of the patient's stay
+            for day_offset in range(patient["length_of_stay"]):
+                stay_day = admission_day + day_offset
+                if stay_day < data["days"]:
+                    # Apply workload factor to the patient's daily workload
+                    if day_offset < len(patient["workload_per_day"]):
+                        scaled_workload = patient["workload_per_day"][day_offset] * workload_factor
+                        ward_workload[ward_id][stay_day] += scaled_workload
+    
+    # Calculate normalized ward workloads (as percentage of capacity)
+    normalized_workloads = []
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        capacity = ward["workload_capacity"]
+        for day in range(data["days"]):
+            # Calculate workload as percentage of capacity
+            if capacity > 0:  # Avoid division by zero
+                utilization = ward_workload[ward_id][day] / capacity
+                normalized_workloads.append(utilization)
+    
+    # Calculate variance of the normalized workloads
+    if normalized_workloads:
+        mean_utilization = sum(normalized_workloads) / len(normalized_workloads)
+        variance = sum((util - mean_utilization) ** 2 for util in normalized_workloads) / len(normalized_workloads)
+        return variance
+    
+    return 0.0  # If no workload data, return zero imbalance
 
 def get_neighbor(data, schedule):
     """
@@ -190,7 +302,7 @@ def simulated_annealing(data, initial_temperature, cooling_rate, iterations):
         temperature *= cooling_rate
         print(f"Iteração {i + 1}: Melhor Fitness = {best_fitness:.4f}, Temperatura = {temperature:.2f}")
         
-        if temperature < 1:
+        if temperature < 0.01:
             break
     
     print("\n--- Resultado Final do Simulated Annealing ---")
@@ -251,7 +363,166 @@ def hill_climbing(data, initial_schedule, max_iterations=10000):
     print(f"Melhor Fitness: {best_fitness:.4f}\n")
     return best_schedule
 
+def validate_schedule(schedule, data):
+    """
+    Validates a schedule against all constraints in the data:
+    1. Patients are scheduled within earliest and latest admission dates
+    2. Patients are assigned to wards matching their specialization
+    3. Ward capacity constraints are respected
+    4. Workload constraints are met
 
+    Args:
+        schedule (dict): {patient_id: (ward_id, admission_day)}
+        data (dict): The problem data dictionary
+
+    Returns:
+        tuple: (is_valid, detailed_report)
+    """
+    days = data["days"]
+    validation_report = {
+        "date_constraints_met": True,
+        "specialization_constraints_met": True,
+        "bed_capacity_violated": [],
+        "workload_capacity_violated": [],
+        "detailed_issues": []
+    }
+    
+    # Track bed usage and workload per ward per day
+    ward_bed_usage = {}
+    ward_workload = {}
+    
+    # Initialize tracking for each ward and day
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        ward_bed_usage[ward_id] = [ward["carryover_patients"][day] for day in range(days)]
+        ward_workload[ward_id] = [ward["carryover_workload"][day] for day in range(days)]
+    
+    # Check patient constraints and build ward usage
+    for patient in data["patients"]:
+        patient_id = patient["patient_id"]
+        
+        if patient_id not in schedule or schedule[patient_id] is None:
+            validation_report["detailed_issues"].append(
+                f"Patient {patient_id} not scheduled")
+            continue
+            
+        ward_id, admission_day = schedule[patient_id]
+        
+        # Check admission date constraints
+        if admission_day < patient["earliest_admission"] or admission_day > patient["latest_admission"]:
+            validation_report["date_constraints_met"] = False
+            validation_report["detailed_issues"].append(
+                f"Patient {patient_id}: Scheduled on day {admission_day}, but allowed range is " +
+                f"{patient['earliest_admission']}-{patient['latest_admission']}")
+        
+        # Check specialization constraints
+        specialization_ok = False
+        assigned_ward = None
+        for ward in data["ward_details"]:
+            if ward["ward_id"] == ward_id:
+                assigned_ward = ward
+                if ward["major_specialisation"] == patient["specialisation"]:
+                    specialization_ok = True
+                elif patient["specialisation"] in ward["minor_specialisations"] and ward["minor_specialisations"][0] != "NONE":
+                    specialization_ok = True
+                break
+        
+        if not specialization_ok:
+            validation_report["specialization_constraints_met"] = False
+            validation_report["detailed_issues"].append(
+                f"Patient {patient_id}: Specialization {patient['specialisation']} doesn't match ward {ward_id}")
+        
+        # Update bed usage and workload for each day of patient's stay
+        for day_offset in range(patient["length_of_stay"]):
+            current_day = admission_day + day_offset
+            if current_day < days:
+                # Update bed usage
+                ward_bed_usage[ward_id][current_day] += 1
+                
+                # Update workload - apply scaling factor if needed
+                workload_factor = 1.0
+                if assigned_ward["major_specialisation"] != patient["specialisation"]:
+                    for specialism in data["specialisms"]:
+                        if specialism["specialism_id"] == patient["specialisation"]:
+                            workload_factor = specialism["workload_scaling_factor"]
+                            break
+                
+                ward_workload[ward_id][current_day] += patient["workload_per_day"][day_offset] * workload_factor
+    
+    # Check bed capacity constraints
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        bed_capacity = ward["bed_capacity"]
+        
+        for day in range(days):
+            if ward_bed_usage[ward_id][day] > bed_capacity:
+                validation_report["bed_capacity_violated"].append(
+                    f"Ward {ward_id} on day {day}: {ward_bed_usage[ward_id][day]} beds used, capacity is {bed_capacity}")
+    
+    # Check workload capacity constraints
+    for ward in data["ward_details"]:
+        ward_id = ward["ward_id"]
+        workload_capacity = ward["workload_capacity"]
+        
+        for day in range(days):
+            if ward_workload[ward_id][day] > workload_capacity:
+                validation_report["workload_capacity_violated"].append(
+                    f"Ward {ward_id} on day {day}: {ward_workload[ward_id][day]:.2f} workload, capacity is {workload_capacity}")
+    
+    # Determine overall validity
+    is_valid = (
+        validation_report["date_constraints_met"] and
+        validation_report["specialization_constraints_met"] and
+        len(validation_report["bed_capacity_violated"]) == 0 and
+        len(validation_report["workload_capacity_violated"]) == 0
+    )
+    
+    # Print summary for beds and workload
+    validation_report["daily_bed_usage"] = ward_bed_usage
+    validation_report["daily_workload"] = ward_workload
+
+    return is_valid, validation_report
+
+def print_validation_results(data, is_valid, validation_report):
+    """
+    Prints the validation results in a readable format.
+    """
+    print("\n===== SCHEDULE VALIDATION =====")
+    if is_valid:
+        print("✅ Schedule is VALID and meets all constraints!")
+    else:
+        print("❌ Schedule is INVALID. See details below:")
+    
+    print("\n1. Date Constraints:", "✅ Met" if validation_report["date_constraints_met"] else "❌ Violated")
+    print("2. Specialization Constraints:", "✅ Met" if validation_report["specialization_constraints_met"] else "❌ Violated")
+    print("3. Bed Capacity Constraints:", "✅ Met" if not validation_report["bed_capacity_violated"] else "❌ Violated")
+    print("4. Workload Capacity Constraints:", "✅ Met" if not validation_report["workload_capacity_violated"] else "❌ Violated")
+    
+    if validation_report["detailed_issues"]:
+        print("\nDetailed Issues:")
+        for issue in validation_report["detailed_issues"]:
+            print("  - " + issue)
+    
+    if validation_report["bed_capacity_violated"]:
+        print("\nBed Capacity Violations:")
+        for violation in validation_report["bed_capacity_violated"]:
+            print("  - " + violation)
+    
+    if validation_report["workload_capacity_violated"]:
+        print("\nWorkload Capacity Violations:")
+        for violation in validation_report["workload_capacity_violated"]:
+            print("  - " + violation)
+    
+    print("\n=== Summary of Resource Usage ===")
+    for ward_id, usage in validation_report["daily_bed_usage"].items():
+        max_capacity = next(ward["bed_capacity"] for ward in data["ward_details"] if ward["ward_id"] == ward_id)
+        print(f"Ward {ward_id} Bed Usage: {usage} (Max: {max_capacity})")
+    
+    for ward_id, usage in validation_report["daily_workload"].items():
+        max_capacity = next(ward["workload_capacity"] for ward in data["ward_details"] if ward["ward_id"] == ward_id)
+        print(f"Ward {ward_id} Workload: [{', '.join([f'{w:.1f}' for w in usage])}] (Max: {max_capacity})")
+    
+    print("\n===============================")
 
 def main():
     while True:
@@ -268,6 +539,8 @@ def main():
             if data:
                 schedule = initialize_valid_schedule(data)
                 best_fitness = fitness_function(data, schedule)
+                is_valid, validation_report = validate_schedule(schedule, data)
+                print_validation_results(data, is_valid, validation_report)
                 print("Solução inicial gerada com sucesso.")
                 print(f"Custo final da solução inicial: {best_fitness:.4f}")
 
@@ -275,9 +548,11 @@ def main():
             data = read_dat_file()
             if data:
                 initial_temperature = 1000
-                cooling_rate = 0.995
+                cooling_rate = 0.9995
                 iterations = 10000
                 best_schedule = simulated_annealing(data, initial_temperature, cooling_rate, iterations)
+                is_valid, validation_report = validate_schedule(best_schedule, data)
+                print_validation_results(data, is_valid, validation_report)
                 print("Simulated Annealing concluído.")
 
         elif escolha == "3":
@@ -285,6 +560,8 @@ def main():
             if data:
                 initial_schedule = initialize_valid_schedule(data)
                 best_schedule = hill_climbing(data, initial_schedule)
+                is_valid, validation_report = validate_schedule(best_schedule, data)
+                print_validation_results(data, is_valid, validation_report)
                 print("Hill Climbing concluído.")
 
         elif escolha == "4":
