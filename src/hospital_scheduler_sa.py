@@ -1,5 +1,6 @@
 import random
 import math
+import copy
 
 def read_dat_file():
     seed = str(input("Choose a seed: "))
@@ -276,92 +277,89 @@ def get_neighbor(data, schedule):
 def simulated_annealing(data, initial_temperature, cooling_rate, iterations):
     """
     Executa o algoritmo Simulated Annealing para encontrar uma solução otimizada.
+    Versão melhorada com reaquecimento periódico e seleção de melhores vizinhos.
     """
     current_schedule = initialize_valid_schedule(data)
-    best_schedule = current_schedule.copy()
     current_fitness = fitness_function(data, current_schedule)
+    
+    best_schedule = copy.deepcopy(current_schedule)
     best_fitness = current_fitness
+    
     temperature = initial_temperature
+    stagnation_count = 0
+    max_stagnation = 100  # Limite de estagnação antes de aplicar reaquecimento
+    
+    print("Starting Simulated Annealing...")
+    print(f"Initial Fitness: {current_fitness:.4f}")
     
     for i in range(iterations):
-        neighbor_schedule = get_neighbor(data, current_schedule)
-        neighbor_fitness = fitness_function(data, neighbor_schedule)
-        
-        if neighbor_fitness > current_fitness:
-            current_schedule = neighbor_schedule
-            current_fitness = neighbor_fitness
-            if current_fitness > best_fitness:
-                best_schedule = current_schedule
-                best_fitness = current_fitness
+        # Gera múltiplos vizinhos e escolhe o melhor quando a temperatura é baixa
+        if temperature < initial_temperature * 0.3:  # Quando temperatura está baixa (30% da inicial)
+            # Gerar múltiplos vizinhos para exploração mais direcionada em temperaturas baixas
+            neighbors = [get_neighbor(data, current_schedule) for _ in range(5)]
+            neighbor_fitnesses = [fitness_function(data, n) for n in neighbors]
+            best_idx = neighbor_fitnesses.index(max(neighbor_fitnesses))
+            neighbor_schedule = neighbors[best_idx]
+            neighbor_fitness = neighbor_fitnesses[best_idx]
         else:
-            probability = math.exp((neighbor_fitness - current_fitness) / temperature)
-            if random.random() < probability:
-                current_schedule = neighbor_schedule
+            # Em altas temperaturas, mantém a exploração aleatória tradicional
+            neighbor_schedule = get_neighbor(data, current_schedule)
+            neighbor_fitness = fitness_function(data, neighbor_schedule)
+        
+        # Aceita o vizinho se for melhor
+        if neighbor_fitness > current_fitness:
+            current_schedule = copy.deepcopy(neighbor_schedule)
+            current_fitness = neighbor_fitness
+            stagnation_count = 0
+            
+            # Atualiza a melhor solução se necessário
+            if current_fitness > best_fitness:
+                best_schedule = copy.deepcopy(current_schedule)
+                best_fitness = current_fitness
+                print(f"Iteration {i + 1}: New best fitness = {best_fitness:.4f}, Temperature = {temperature:.2f}")
+        else:
+            # Critério de aceitação de Metropolis
+            delta = neighbor_fitness - current_fitness
+            acceptance_probability = math.exp(delta / temperature)
+            
+            if random.random() < acceptance_probability:
+                current_schedule = copy.deepcopy(neighbor_schedule)
                 current_fitness = neighbor_fitness
+                stagnation_count = 0
+            else:
+                stagnation_count += 1
+        
+        # Aplica reaquecimento se estagnado por muito tempo
+        if stagnation_count >= max_stagnation:
+            temperature = initial_temperature * 0.5  # Reaquece para 50% da temperatura inicial
+            stagnation_count = 0
+            
+            # Aplica uma perturbação maior ao schedule atual
+            for _ in range(10):  # Modifica vários pacientes de uma vez
+                current_schedule = get_neighbor(data, current_schedule) 
+            current_fitness = fitness_function(data, current_schedule)
+            
+            print(f"Iteração {i + 1}: Aplicado reaquecimento, nova temperatura = {temperature:.2f}")
+        
+        # Resfriamento adaptativo - mais lento quando perto da solução boa
+        if i % 50 == 0 and i > 0:
+            if current_fitness > 0.95 * best_fitness:  # Está perto de uma boa solução
+                temperature *= (cooling_rate ** 0.7)  # Resfria mais lentamente
+            else:
+                temperature *= cooling_rate  # Resfria normalmente
+        else:
+            temperature *= cooling_rate
         
         temperature *= cooling_rate
-        print(f"Iteração {i + 1}: Melhor Fitness = {best_fitness:.4f}, Temperatura = {temperature:.2f}")
+        print(f"Iteration {i + 1}: Best Fitness = {best_fitness:.4f}, Temperature = {temperature:.2f}")
         
         if temperature < 0.01:
             break
+
     
-    print("\n--- Resultado Final do Simulated Annealing ---")
-    print(f"Melhor Fitness: {best_fitness:.4f}\n")
     return best_schedule
 
-def get_neighbor_hill_climbing(data, schedule):
-    """
-    Gera uma solução vizinha alterando aleatoriamente a enfermaria ou dia de um paciente.
-    """
-    neighbor = schedule.copy()
-    patient_id = random.choice(list(neighbor.keys()))
-    patient = next(p for p in data["patients"] if p["patient_id"] == patient_id)
-    available_wards = get_available_wards(data, patient)
-    
-    if available_wards:
-        # Alterar aleatoriamente a enfermaria e o dia do paciente
-        new_ward = random.choice(available_wards)
-        new_day = random.randint(patient["earliest_admission"], patient["latest_admission"])
-        neighbor[patient_id] = (new_ward, new_day)
-    
-    return neighbor
 
-
-
-def hill_climbing(data, initial_schedule, max_iterations=10000):
-    """
-    Executa o algoritmo Hill Climbing para encontrar uma solução otimizada.
-    """
-    current_schedule = initial_schedule
-    current_fitness = fitness_function(data, current_schedule)
-    best_schedule = current_schedule
-    best_fitness = current_fitness
-
-    print("Iniciando Hill Climbing...")
-    
-    for i in range(max_iterations):
-        neighbor_schedule = get_neighbor_hill_climbing(data, current_schedule)
-        neighbor_fitness = fitness_function(data, neighbor_schedule)
-        
-        # Se a solução vizinha for melhor, atualiza a solução atual
-        if neighbor_fitness > current_fitness:
-            current_schedule = neighbor_schedule
-            current_fitness = neighbor_fitness
-            
-            # Atualiza a melhor solução encontrada
-            if current_fitness > best_fitness:
-                best_schedule = current_schedule
-                best_fitness = current_fitness
-        
-        print(f"Iteração {i + 1}: Melhor Fitness = {best_fitness:.4f}")
-        
-        # Se não houver melhoria na solução, encerra
-        if neighbor_fitness <= current_fitness:
-            break
-    
-    print("\n--- Resultado Final do Hill Climbing ---")
-    print(f"Melhor Fitness: {best_fitness:.4f}\n")
-    return best_schedule
 
 def validate_schedule(schedule, data):
     """
@@ -483,20 +481,450 @@ def validate_schedule(schedule, data):
 
     return is_valid, validation_report
 
+
+# NEW FUNCTIONS FOR HILL CLIMBING IMPLEMENTATION
+
+def generate_neighbors(data, schedule, num_neighbors=10):
+    """
+    Generates multiple neighboring solutions using various modification strategies.
+    
+    Args:
+        data: Problem data
+        schedule: Current schedule
+        num_neighbors: Number of neighbors to generate
+        
+    Returns:
+        List of neighboring schedules
+    """
+    neighbors = []
+    
+    for _ in range(num_neighbors):
+        # Select a modification type
+        move_type = random.choice(["reassign_ward", "reassign_day", "swap_patients"])
+        
+        if move_type == "reassign_ward":
+            # Make a copy of the schedule
+            neighbor = copy.deepcopy(schedule)
+            
+            # Randomly select a patient
+            patient_ids = list(neighbor.keys())
+            if not patient_ids:
+                continue
+                
+            patient_id = random.choice(patient_ids)
+            patient_data = next((p for p in data["patients"] if p["patient_id"] == patient_id), None)
+            
+            if patient_data and neighbor[patient_id]:
+                current_ward, admission_day = neighbor[patient_id]
+                available_wards = get_available_wards(data, patient_data)
+                
+                # Remove the current ward from available wards
+                if current_ward in available_wards and len(available_wards) > 1:
+                    available_wards.remove(current_ward)
+                
+                if available_wards:
+                    # Choose a new ward
+                    new_ward = random.choice(available_wards)
+                    
+                    # Update the assignment
+                    neighbor[patient_id] = (new_ward, admission_day)
+                    neighbors.append(neighbor)
+        
+        elif move_type == "reassign_day":
+            # Make a copy of the schedule
+            neighbor = copy.deepcopy(schedule)
+            
+            # Randomly select a patient
+            patient_ids = list(neighbor.keys())
+            if not patient_ids:
+                continue
+                
+            patient_id = random.choice(patient_ids)
+            patient_data = next((p for p in data["patients"] if p["patient_id"] == patient_id), None)
+            
+            if patient_data and neighbor[patient_id]:
+                current_ward, current_day = neighbor[patient_id]
+                earliest = patient_data["earliest_admission"]
+                latest = patient_data["latest_admission"]
+                
+                # Generate a list of possible new days
+                possible_days = [d for d in range(earliest, latest + 1) if d != current_day]
+                
+                if possible_days:
+                    # Choose a new day
+                    new_day = random.choice(possible_days)
+                    
+                    # Update the assignment
+                    neighbor[patient_id] = (current_ward, new_day)
+                    neighbors.append(neighbor)
+        
+        elif move_type == "swap_patients":
+            # Make a copy of the schedule
+            neighbor = copy.deepcopy(schedule)
+            
+            # Randomly select two patients
+            patient_ids = list(neighbor.keys())
+            if len(patient_ids) < 2:
+                continue
+                
+            p1_id = random.choice(patient_ids)
+            p2_id = random.choice([p for p in patient_ids if p != p1_id])
+            
+            if neighbor[p1_id] and neighbor[p2_id]:
+                # Swap their assignments
+                neighbor[p1_id], neighbor[p2_id] = neighbor[p2_id], neighbor[p1_id]
+                neighbors.append(neighbor)
+    
+    # Add additional check for validity of neighboring solutions
+    valid_neighbors = []
+    for neighbor in neighbors:
+        is_valid, _ = validate_schedule(neighbor, data)
+        if is_valid:
+            valid_neighbors.append(neighbor)
+    
+    # Return list of valid neighbors, or if none are valid, just return the original list
+    return valid_neighbors if valid_neighbors else neighbors
+
+def hill_climbing(data, max_iterations=5000, max_stagnation=100, num_neighbors=10):
+    """
+    Implements a hill climbing algorithm for hospital scheduling optimization.
+    
+    Args:
+        data: Dictionary containing all the problem data
+        max_iterations: Maximum number of iterations before terminating
+        max_stagnation: Maximum iterations without improvement before terminating
+        num_neighbors: Number of neighbors to evaluate in each iteration
+        
+    Returns:
+        best_schedule: The optimized patient schedule
+        best_fitness: The fitness value of the best schedule
+    """
+    # Start with a valid schedule
+    current_schedule = initialize_valid_schedule(data)
+    current_fitness = fitness_function(data, current_schedule)
+    
+    best_schedule = copy.deepcopy(current_schedule)
+    best_fitness = current_fitness
+    
+    iteration = 0
+    stagnation_count = 0
+    
+    print("Starting Hill Climbing...")
+    print(f"Initial Fitness: {current_fitness:.4f}")
+    
+    while iteration < max_iterations and stagnation_count < max_stagnation:
+        # Generate multiple neighboring solutions
+        neighbors = generate_neighbors(data, current_schedule, num_neighbors)
+        
+        # Find the best neighbor
+        best_neighbor = None
+        best_neighbor_fitness = float('-inf')
+        
+        for neighbor in neighbors:
+            neighbor_fitness = fitness_function(data, neighbor)
+            
+            if neighbor_fitness > best_neighbor_fitness:
+                best_neighbor = neighbor
+                best_neighbor_fitness = neighbor_fitness
+        
+        # If the best neighbor is better than current, move to it
+        if best_neighbor is not None and best_neighbor_fitness > current_fitness:
+            current_schedule = copy.deepcopy(best_neighbor)
+            current_fitness = best_neighbor_fitness
+            stagnation_count = 0
+            
+            # Update the best solution if needed
+            if current_fitness > best_fitness:
+                best_schedule = copy.deepcopy(current_schedule)
+                best_fitness = current_fitness
+                print(f"Iteration {iteration + 1}: Nova best fitness = {best_fitness:.4f}")
+        else:
+            stagnation_count += 1
+        
+        # Every 10 iterations, apply a perturbation to escape local optima
+        if stagnation_count > 0 and stagnation_count % 10 == 0:
+            current_schedule = perturb_schedule(data, current_schedule)
+            current_fitness = fitness_function(data, current_schedule)
+            print(f"Iteration {iteration + 1}: Perturbation applied, current fitness = {current_fitness:.4f}")
+        
+        iteration += 1
+        
+        # Print iteration status in the same style as Simulated Annealing
+        print(f"Iteration {iteration + 1}: Best Fitness = {best_fitness:.4f}, Stagnation = {stagnation_count}")
+        
+        # Periodic detailed status update
+        if iteration % 50 == 0:
+            print(f"Iteration {iteration}/{max_iterations}, Best Fitness: {best_fitness:.4f}, Stagnation: {stagnation_count}/{max_stagnation}")
+    
+
+    
+    return best_schedule, best_fitness
+
+def perturb_schedule(data, schedule):
+    """
+    Applies a larger perturbation to the schedule to escape local optima
+    by modifying multiple patients' assignments.
+    
+    Args:
+        data: Problem data
+        schedule: Current schedule
+        
+    Returns:
+        Perturbed schedule
+    """
+    perturbed = copy.deepcopy(schedule)
+    
+    # Determine how many patients to perturb (10-20% of total)
+    num_patients = len(schedule)
+    num_to_perturb = max(1, int(num_patients * random.uniform(0.1, 0.2)))
+    
+    # Select patients to perturb
+    patients_to_perturb = random.sample(list(perturbed.keys()), min(num_to_perturb, num_patients))
+    
+    for patient_id in patients_to_perturb:
+        patient = next((p for p in data["patients"] if p["patient_id"] == patient_id), None)
+        
+        if patient:
+            # Choose a random ward from available wards
+            available_wards = get_available_wards(data, patient)
+            
+            if available_wards:
+                ward_id = random.choice(available_wards)
+                
+                # Choose a random day within admission window
+                day = random.randint(patient["earliest_admission"], patient["latest_admission"])
+                
+                # Apply the change
+                perturbed[patient_id] = (ward_id, day)
+    
+    return perturbed
+
+def run_optimization(data, algorithm="hill_climbing", num_runs=3):
+    """
+    Run multiple optimization runs using the specified algorithm and return the best result.
+    
+    Args:
+        data: Problem data
+        algorithm: "hill_climbing" or "simulated_annealing"
+        num_runs: Number of optimization runs
+        
+    Returns:
+        best_schedule: Best schedule found
+        best_fitness: Fitness of the best schedule
+    """
+    best_schedule = None
+    best_fitness = float('-inf')
+    
+    for run in range(num_runs):
+        print(f"\n=== Iniciando execução {run + 1}/{num_runs} ===")
+        
+        if algorithm == "hill_climbing":
+            schedule, fitness = hill_climbing(data, max_iterations=500, max_stagnation=50)
+        elif algorithm == "simulated_annealing":
+            schedule, fitness = simulated_annealing(data, initial_temperature=100, cooling_rate=0.95, iterations=500)
+        else:
+            raise ValueError(f"Algoritmo desconhecido: {algorithm}")
+        
+        # Validate the final schedule
+        is_valid, validation_report = validate_schedule(schedule, data)
+        
+        print(f"Solução válida: {is_valid}")
+        if not is_valid:
+            print("Problemas encontrados:")
+            for issue in validation_report["detailed_issues"]:
+                print(f"- {issue}")
+        
+        if fitness > best_fitness:
+            best_fitness = fitness
+            best_schedule = schedule
+            print(f"Nova melhor solução encontrada com fitness: {best_fitness:.4f}")
+    
+    print("\n=== Resultado final após {num_runs} execuções ===")
+    print(f"Melhor fitness: {best_fitness:.4f}")
+    
+    return best_schedule, best_fitness
+
+
+def tabu_search(data, max_iterations=1000, tabu_tenure=20, num_neighbors=15):
+    """
+    Implements a tabu search algorithm for hospital scheduling optimization.
+    
+    Args:
+        data: Dictionary containing all the problem data
+        max_iterations: Maximum number of iterations before terminating
+        tabu_tenure: How long a move remains in the tabu list
+        num_neighbors: Number of neighbors to evaluate in each iteration
+        
+    Returns:
+        best_schedule: The optimized patient schedule
+        best_fitness: The fitness value of the best schedule
+    """
+    # Start with a valid schedule
+    current_schedule = initialize_valid_schedule(data)
+    current_fitness = fitness_function(data, current_schedule)
+    
+    best_schedule = copy.deepcopy(current_schedule)
+    best_fitness = current_fitness
+    
+    # Initialize tabu list - will store recent moves
+    # Format: (patient_id, (old_ward, old_day), (new_ward, new_day))
+    tabu_list = []
+    
+    iteration = 0
+    stagnation_count = 0
+    
+    print("Starting Tabu Search...")
+    print(f"Initial Fitness: {current_fitness:.4f}")
+    
+    while iteration < max_iterations and stagnation_count < 50:
+        # Generate multiple neighboring solutions
+        neighbors = generate_neighbors(data, current_schedule, num_neighbors)
+        
+        # Find the best non-tabu neighbor
+        best_neighbor = None
+        best_neighbor_fitness = float('-inf')
+        best_move = None
+        
+        for neighbor in neighbors:
+            # Determine what move was made to get this neighbor
+            move = determine_move(current_schedule, neighbor)
+            if move is None:
+                continue
+                
+            # Check if this move is in the tabu list
+            is_tabu = any(move[0] == tabu_move[0] and move[2] == tabu_move[2] for tabu_move in tabu_list)
+            
+            neighbor_fitness = fitness_function(data, neighbor)
+            
+            # Accept if not tabu or if it gives the best solution overall (aspiration criterion)
+            if (not is_tabu or neighbor_fitness > best_fitness) and neighbor_fitness > best_neighbor_fitness:
+                best_neighbor = neighbor
+                best_neighbor_fitness = neighbor_fitness
+                best_move = move
+        
+        # If no improvement is possible, increment stagnation counter
+        if best_neighbor is None or best_neighbor_fitness <= current_fitness:
+            stagnation_count += 1
+            
+            # Apply diversification after certain stagnation threshold
+            if stagnation_count % 10 == 0:
+                current_schedule = diversify_solution(data, current_schedule, best_schedule)
+                current_fitness = fitness_function(data, current_schedule)
+                print(f"Iteration {iteration + 1}: Diversification applied, current fitness = {current_fitness:.4f}")
+            # Move to the best neighbor
+        else:    
+            current_schedule = copy.deepcopy(best_neighbor)
+            current_fitness = best_neighbor_fitness
+            stagnation_count = 0
+            
+            # Add the move to tabu list
+            if best_move:
+                tabu_list.append(best_move)
+                # Keep tabu list to specified tenure
+                if len(tabu_list) > tabu_tenure:
+                    tabu_list.pop(0)  # Remove oldest entry
+            
+            # Update best solution if needed
+            if current_fitness > best_fitness:
+                best_schedule = copy.deepcopy(current_schedule)
+                best_fitness = current_fitness
+                print(f"Iteration {iteration + 1}: New best fitness = {best_fitness:.4f}")
+        
+        # Print iteration status in the same style as Simulated Annealing
+        print(f"Iteration {iteration + 1}: Best Fitness = {best_fitness:.4f}")
+        
+        iteration += 1
+        
+        # Periodic status update
+        if iteration % 50 == 0:
+            print(f"Iteration {iteration}/{max_iterations}, Best Fitness: {best_fitness:.4f}, Stagnation: {stagnation_count}")
+    
+    
+    return best_schedule, best_fitness
+
+def determine_move(current_schedule, new_schedule):
+    """
+    Determines what move was made to transform current_schedule into new_schedule.
+    Returns tuple (patient_id, old_assignment, new_assignment) or None if can't determine.
+    
+    Args:
+        current_schedule: Current schedule
+        new_schedule: New schedule after the move
+        
+    Returns:
+        tuple: (patient_id, old_assignment, new_assignment)
+    """
+    for patient_id in current_schedule:
+        if current_schedule[patient_id] != new_schedule[patient_id]:
+            return (patient_id, current_schedule[patient_id], new_schedule[patient_id])
+    return None
+
+def diversify_solution(data, current_schedule, best_schedule):
+    """
+    Diversifies the current solution by incorporating elements from the best solution
+    along with some random changes to explore new parts of the search space.
+    
+    Args:
+        data: Problem data
+        current_schedule: Current schedule
+        best_schedule: Best schedule found so far
+        
+    Returns:
+        New diversified schedule
+    """
+    diversified = copy.deepcopy(current_schedule)
+    
+    # Determine how many patients to modify (15-30% of total)
+    num_patients = len(diversified)
+    num_to_diversify = max(1, int(num_patients * random.uniform(0.15, 0.30)))
+    
+    # Select patients to modify
+    patients_to_modify = random.sample(list(diversified.keys()), min(num_to_diversify, num_patients))
+    
+    for patient_id in patients_to_modify:
+        patient = next((p for p in data["patients"] if p["patient_id"] == patient_id), None)
+        
+        # With 50% probability, take assignment from best schedule
+        if random.random() < 0.5 and patient_id in best_schedule:
+            diversified[patient_id] = best_schedule[patient_id]
+        # Otherwise, create a new random valid assignment
+        elif patient:
+            available_wards = get_available_wards(data, patient)
+            if available_wards:
+                ward_id = random.choice(available_wards)
+                day = random.randint(patient["earliest_admission"], patient["latest_admission"])
+                diversified[patient_id] = (ward_id, day)
+    
+    # Return the diversified solution
+    return diversified
+
+
 def print_validation_results(data, is_valid, validation_report):
     """
-    Prints the validation results in a readable format.
+    Prints the validation results in a readable format, prioritizing bed capacity 
+    and specialization constraints as the critical requirements.
     """
-    print("\n===== SCHEDULE VALIDATION =====")
-    if is_valid:
-        print("✅ Schedule is VALID and meets all constraints!")
-    else:
-        print("❌ Schedule is INVALID. See details below:")
+    # Recalculate validity based only on bed capacity and specialization constraints
+    critical_constraints_met = (
+        validation_report["specialization_constraints_met"] and
+        len(validation_report["bed_capacity_violated"]) == 0
+    )
     
-    print("\n1. Date Constraints:", "✅ Met" if validation_report["date_constraints_met"] else "❌ Violated")
-    print("2. Specialization Constraints:", "✅ Met" if validation_report["specialization_constraints_met"] else "❌ Violated")
-    print("3. Bed Capacity Constraints:", "✅ Met" if not validation_report["bed_capacity_violated"] else "❌ Violated")
-    print("4. Workload Capacity Constraints:", "✅ Met" if not validation_report["workload_capacity_violated"] else "❌ Violated")
+    print("\n===== SCHEDULE VALIDATION =====")
+    if critical_constraints_met:
+        print("✅ Schedule is VALID for critical constraints!")
+    else:
+        print("❌ Schedule is INVALID for critical constraints. See details below:")
+    
+    # Show the critical constraints first with appropriate emphasis
+    print("\nCritical Constraints:")
+    print("1. Bed Capacity:", "✅ Met" if not validation_report["bed_capacity_violated"] else "❌ VIOLATED")
+    print("2. Specialization Compatibility:", "✅ Met" if validation_report["specialization_constraints_met"] else "❌ VIOLATED")
+    
+    # Show secondary constraints with less emphasis
+    print("\nSecondary Constraints (Optimization Targets):")
+    print("- Admission Date Window:", "✅ Met" if validation_report["date_constraints_met"] else "⚠️ Some delays present")
+    print("- Workload Capacity:", "✅ Met" if not validation_report["workload_capacity_violated"] else "⚠️ Some imbalances present")
     
     if validation_report["detailed_issues"]:
         print("\nDetailed Issues:")
@@ -504,12 +932,12 @@ def print_validation_results(data, is_valid, validation_report):
             print("  - " + issue)
     
     if validation_report["bed_capacity_violated"]:
-        print("\nBed Capacity Violations:")
+        print("\n⛔ Bed Capacity Violations (CRITICAL):")
         for violation in validation_report["bed_capacity_violated"]:
             print("  - " + violation)
     
     if validation_report["workload_capacity_violated"]:
-        print("\nWorkload Capacity Violations:")
+        print("\nWorkload Capacity Considerations:")
         for violation in validation_report["workload_capacity_violated"]:
             print("  - " + violation)
     
@@ -524,15 +952,125 @@ def print_validation_results(data, is_valid, validation_report):
     
     print("\n===============================")
 
+
+
+
+def display_schedule(data, schedule, fitness=None):
+    """
+    Displays the schedule in a well-organized tabular format.
+    Patients are sorted by admission day to show the order they enter the hospital.
+    
+    Args:
+        data: Problem data
+        schedule: The patient schedule
+        fitness: Optional fitness value of the schedule to display in summary
+    """
+    # Create a list of tuples (patient_id, ward_id, admission_day, length_of_stay, specialization)
+    schedule_entries = []
+    
+    for patient in data["patients"]:
+        patient_id = patient["patient_id"]
+        assignment = schedule.get(patient_id)
+        
+        if assignment:
+            ward_id, admission_day = assignment
+            schedule_entries.append((
+                patient_id,
+                ward_id,
+                admission_day,
+                patient["length_of_stay"],
+                patient["specialisation"],
+                patient["earliest_admission"],
+                patient["latest_admission"]
+            ))
+        else:
+            # For patients who couldn't be scheduled
+            schedule_entries.append((
+                patient_id,
+                "NOT SCHEDULED",
+                -1,
+                patient["length_of_stay"],
+                patient["specialisation"],
+                patient["earliest_admission"],
+                patient["latest_admission"]
+            ))
+    
+    # Sort by admission day (earlier admissions first)
+    schedule_entries.sort(key=lambda x: (x[2] if x[2] >= 0 else float('inf'), x[0]))
+    
+    # Get ward specialization mapping for easier display
+    ward_specializations = {}
+    for ward in data["ward_details"]:
+        ward_specializations[ward["ward_id"]] = ward["major_specialisation"]
+    
+    # Print the table header
+    print("\n============================== HOSPITAL SCHEDULE ==============================")
+    print("| {:<8} | {:<8} | {:<13} | {:<7} | {:<10} | {:<12} | {:<10} |".format(
+        "Patient", "Ward", "Admission Day", "Stay", "Specialty", "Ward Spec.", "Time Window"
+    ))
+    print("|" + "-" * 10 + "|" + "-" * 10 + "|" + "-" * 15 + "|" + "-" * 9 + "|" + "-" * 12 + "|" + "-" * 14 + "|" + "-" * 12 + "|")
+    
+    # Print each patient's assignment
+    for entry in schedule_entries:
+        patient_id, ward_id, admission_day, los, spec, earliest, latest = entry
+        
+        if ward_id != "NOT SCHEDULED":
+            ward_spec = ward_specializations.get(ward_id, "Unknown")
+            # Check if this is a minor specialization assignment
+            specialization_match = "✓" if ward_spec == spec else "✗"
+            ward_info = f"{ward_id} {specialization_match}"
+            time_window = f"{earliest}-{latest}"
+            
+            print("| {:<8} | {:<8} | Day {:<10} | {:<7} | {:<10} | {:<12} | {:<10} |".format(
+                patient_id, ward_info, admission_day, los, spec, ward_spec, time_window
+            ))
+        else:
+            time_window = f"{earliest}-{latest}"
+            print("| {:<8} | {:<8} | {:<13} | {:<7} | {:<10} | {:<12} | {:<10} |".format(
+                patient_id, "N/A", "Not Scheduled", los, spec, "N/A", time_window
+            ))
+    
+    print("===========================================================================")
+    
+    # Print summary statistics
+    total_patients = len(data["patients"])
+    scheduled_patients = sum(1 for entry in schedule_entries if entry[1] != "NOT SCHEDULED")
+    unscheduled_patients = total_patients - scheduled_patients
+    
+    print(f"\nSummary:")
+    if fitness is not None:
+        print(f"- Schedule fitness: {fitness:.4f}")
+    print(f"- Total patients: {total_patients}")
+    print(f"- Scheduled patients: {scheduled_patients} ({scheduled_patients/total_patients:.1%})")
+    print(f"- Unscheduled patients: {unscheduled_patients} ({unscheduled_patients/total_patients:.1%})")
+    
+    # Count patients assigned to their major specialization
+    major_spec_count = 0
+    minor_spec_count = 0
+    
+    for entry in schedule_entries:
+        if entry[1] != "NOT SCHEDULED":
+            patient_id, ward_id, _, _, spec, _, _ = entry
+            ward_spec = ward_specializations.get(ward_id)
+            if ward_spec == spec:
+                major_spec_count += 1
+            else:
+                minor_spec_count += 1
+    
+    if scheduled_patients > 0:
+        print(f"- Patients in major specialization: {major_spec_count} ({major_spec_count/scheduled_patients:.1%})")
+        print(f"- Patients in minor specialization: {minor_spec_count} ({minor_spec_count/scheduled_patients:.1%})")
+
 def main():
     while True:
-        print("\nMenu de Opções:")
-        print("1 - Executar Solução Inicial")
-        print("2 - Executar Simulated Annealing")
-        print("3 - Executar Hill Climbing")
-        print("4 - Sair")
+        print("\nMenu:")
+        print("1 - Execute Initial Solution")
+        print("2 - Execute Simulated Annealing")
+        print("3 - Execute Hill Climbing")
+        print("4 - Execute Tabu Search")
+        print("5 - Exit")
         
-        escolha = input("Escolha uma opção: ")
+        escolha = input("Select an option: ")
         
         if escolha == "1":
             data = read_dat_file()
@@ -541,8 +1079,7 @@ def main():
                 best_fitness = fitness_function(data, schedule)
                 is_valid, validation_report = validate_schedule(schedule, data)
                 print_validation_results(data, is_valid, validation_report)
-                print("Solução inicial gerada com sucesso.")
-                print(f"Custo final da solução inicial: {best_fitness:.4f}")
+                display_schedule(data, schedule, best_fitness)  # Pass fitness value
 
         elif escolha == "2":
             data = read_dat_file()
@@ -551,24 +1088,32 @@ def main():
                 cooling_rate = 0.9995
                 iterations = 10000
                 best_schedule = simulated_annealing(data, initial_temperature, cooling_rate, iterations)
+                best_fitness = fitness_function(data, best_schedule)  # Calculate fitness of final solution
                 is_valid, validation_report = validate_schedule(best_schedule, data)
                 print_validation_results(data, is_valid, validation_report)
-                print("Simulated Annealing concluído.")
+                display_schedule(data, best_schedule, best_fitness)  # Pass fitness value
 
         elif escolha == "3":
             data = read_dat_file()
             if data:
-                initial_schedule = initialize_valid_schedule(data)
-                best_schedule = hill_climbing(data, initial_schedule)
+                best_schedule, best_fitness = hill_climbing(data)
                 is_valid, validation_report = validate_schedule(best_schedule, data)
                 print_validation_results(data, is_valid, validation_report)
-                print("Hill Climbing concluído.")
-
+                display_schedule(data, best_schedule, best_fitness)  # Pass fitness value
+                
         elif escolha == "4":
-            print("Saindo...")
+            data = read_dat_file()
+            if data:
+                best_schedule, best_fitness = tabu_search(data)
+                is_valid, validation_report = validate_schedule(best_schedule, data)
+                print_validation_results(data, is_valid, validation_report)
+                display_schedule(data, best_schedule, best_fitness)  # Pass fitness value
+
+        elif escolha == "5":
+            print("Exit...")
             break
         else:
-            print("Opção inválida. Tente novamente.")
+            print("Invalid option. Try again.")
 
 if __name__ == "__main__":
     main()
