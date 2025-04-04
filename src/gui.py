@@ -298,8 +298,9 @@ class HospitalSchedulerGUI:
                 self.validation_report = validation_report
                 
                 # Display results (happens in background thread, not GUI)
+                display_schedule(self.data, best_schedule, best_fitness)
                 print_validation_results(self.data, is_valid, validation_report)
-                display_schedule(self.data, schedule, best_fitness)
+                
                 
                 # Add to history
                 self.run_history.append({
@@ -327,8 +328,8 @@ class HospitalSchedulerGUI:
                 self.validation_report = validation_report
                 
                 # Display results
-                print_validation_results(self.data, is_valid, validation_report)
                 display_schedule(self.data, best_schedule, best_fitness)
+                print_validation_results(self.data, is_valid, validation_report)
                 
                 # Add to history
                 self.run_history.append({
@@ -357,8 +358,8 @@ class HospitalSchedulerGUI:
                 self.validation_report = validation_report
                 
                 # Display results
-                print_validation_results(self.data, is_valid, validation_report)
                 display_schedule(self.data, best_schedule, best_fitness)
+                print_validation_results(self.data, is_valid, validation_report)
                 
                 # Add to history
                 self.run_history.append({
@@ -386,8 +387,8 @@ class HospitalSchedulerGUI:
                 self.validation_report = validation_report
                 
                 # Display results
-                print_validation_results(self.data, is_valid, validation_report)
                 display_schedule(self.data, best_schedule, best_fitness)
+                print_validation_results(self.data, is_valid, validation_report)
                 
                 # Add to history
                 self.run_history.append({

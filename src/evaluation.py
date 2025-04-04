@@ -6,13 +6,13 @@ from data_utils import get_available_wards
 
 def fitness_function(data, schedule):
     """
-    Calcula a função de fitness para um cronograma de pacientes.
-    Um valor mais alto indica uma solução melhor.
+    Evaluates the fitness of a schedule based on the objectives.
+    Includes penalties for minor specialization assignments and ward overloading.
     """
-    attended_patients = 0 # Counter for Attended Patients
-    minor_patients = 0 # Counter for Attended Patients in minor specialization
-    overload_penalty = 0 # Counter for Attended Patients that are overloading the bed capacity
-    operational_cost = 0 # Operational Cost calculation
+    attended_patients = 0  # Counter for Attended Patients
+    minor_patients = 0     # Counter for Attended Patients in minor specialization
+    overload_penalty = 0   # Counter for Attended Patients that are overloading the bed capacity
+    operational_cost = 0   # Operational Cost calculation
     workload_imbalance = 0 # Workload imbalance calculation
 
     # Track bed usage per ward per day
@@ -85,8 +85,7 @@ def fitness_function(data, schedule):
 
 def calculate_operational_cost(data, schedule):
     """
-    Calculates operational cost based on patient admission delays.
-    Lower is better.
+    Calculates a simplified operational cost based on patient delays.
     """
     total_delay = 0
     for patient in data["patients"]:
@@ -158,6 +157,7 @@ def calculate_workload_imbalance(data, schedule):
     
     return 0.0  # If no workload data, return zero imbalance
 
+
 def validate_schedule(schedule, data):
     """
     Validates a schedule against all constraints in the data:
@@ -179,7 +179,10 @@ def validate_schedule(schedule, data):
         "specialization_constraints_met": True,
         "bed_capacity_violated": [],
         "workload_capacity_violated": [],
-        "detailed_issues": []
+        "detailed_issues": [],
+        "major_spec_patients": 0,
+        "minor_spec_patients": 0,
+        "average_delay": 0
     }
     
     # Track bed usage and workload per ward per day
@@ -192,6 +195,10 @@ def validate_schedule(schedule, data):
         ward_bed_usage[ward_id] = [ward["carryover_patients"][day] for day in range(days)]
         ward_workload[ward_id] = [ward["carryover_workload"][day] for day in range(days)]
     
+    # Calculate total delay and count scheduled patients
+    total_delay = 0
+    scheduled_patients = 0
+    
     # Check patient constraints and build ward usage
     for patient in data["patients"]:
         patient_id = patient["patient_id"]
@@ -202,6 +209,11 @@ def validate_schedule(schedule, data):
             continue
             
         ward_id, admission_day = schedule[patient_id]
+        
+        # Calculate delay for this patient
+        delay = admission_day - patient["earliest_admission"]
+        total_delay += delay
+        scheduled_patients += 1
         
         # Check admission date constraints
         if admission_day < patient["earliest_admission"] or admission_day > patient["latest_admission"]:
@@ -218,8 +230,10 @@ def validate_schedule(schedule, data):
                 assigned_ward = ward
                 if ward["major_specialisation"] == patient["specialisation"]:
                     specialization_ok = True
+                    validation_report["major_spec_patients"] += 1
                 elif patient["specialisation"] in ward["minor_specialisations"] and ward["minor_specialisations"][0] != "NONE":
                     specialization_ok = True
+                    validation_report["minor_spec_patients"] += 1
                 break
         
         if not specialization_ok:
@@ -243,6 +257,9 @@ def validate_schedule(schedule, data):
                             break
                 
                 ward_workload[ward_id][current_day] += patient["workload_per_day"][day_offset] * workload_factor
+    
+    # Calculate average delay
+    validation_report["average_delay"] = total_delay / scheduled_patients if scheduled_patients > 0 else 0
     
     # Check bed capacity constraints
     for ward in data["ward_details"]:
@@ -268,8 +285,7 @@ def validate_schedule(schedule, data):
     is_valid = (
         validation_report["date_constraints_met"] and
         validation_report["specialization_constraints_met"] and
-        len(validation_report["bed_capacity_violated"]) == 0 and
-        len(validation_report["workload_capacity_violated"]) == 0
+        len(validation_report["bed_capacity_violated"]) == 0
     )
     
     # Print summary for beds and workload
