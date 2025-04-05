@@ -1,7 +1,6 @@
 """
-Módulo para leitura e manipulação de dados de instâncias do hospital scheduler.
+Module for reading and manipulating data from hospital scheduler instances.
 """
-import os
 
 def read_dat_file_from_path(filename):
     """

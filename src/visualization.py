@@ -52,7 +52,6 @@ def display_schedule(data, schedule, fitness=None):
         schedule: The patient schedule
         fitness: Optional fitness value of the schedule to display in summary
     """
-    # Create a list of tuples (patient_id, ward_id, admission_day, length_of_stay, specialization)
     schedule_entries = []
     
     for patient in data["patients"]:
@@ -71,7 +70,6 @@ def display_schedule(data, schedule, fitness=None):
                 patient["latest_admission"]
             ))
         else:
-            # For patients who couldn't be scheduled
             schedule_entries.append((
                 patient_id,
                 "NOT SCHEDULED",
@@ -82,28 +80,23 @@ def display_schedule(data, schedule, fitness=None):
                 patient["latest_admission"]
             ))
     
-    # Sort by admission day (earlier admissions first)
     schedule_entries.sort(key=lambda x: (x[2] if x[2] >= 0 else float('inf'), x[0]))
     
-    # Get ward specialization mapping for easier display
     ward_specializations = {}
     for ward in data["ward_details"]:
         ward_specializations[ward["ward_id"]] = ward["major_specialisation"]
     
-    # Print the table header
     print("\n============================== HOSPITAL SCHEDULE ==============================")
     print("| {:<8} | {:<8} | {:<13} | {:<7} | {:<10} | {:<12} | {:<10} |".format(
         "Patient", "Ward", "Admission Day", "Stay", "Specialty", "Ward Spec.", "Time Window"
     ))
     print("|" + "-" * 10 + "|" + "-" * 10 + "|" + "-" * 15 + "|" + "-" * 9 + "|" + "-" * 12 + "|" + "-" * 14 + "|" + "-" * 12 + "|")
     
-    # Print each patient's assignment
     for entry in schedule_entries:
         patient_id, ward_id, admission_day, los, spec, earliest, latest = entry
         
         if ward_id != "NOT SCHEDULED":
             ward_spec = ward_specializations.get(ward_id, "Unknown")
-            # Check if this is a minor specialization assignment
             specialization_match = "✓" if ward_spec == spec else "✗"
             ward_info = f"{ward_id} {specialization_match}"
             time_window = f"{earliest}-{latest}"
@@ -119,7 +112,6 @@ def display_schedule(data, schedule, fitness=None):
     
     print("===========================================================================")
     
-    # Print summary statistics
     total_patients = len(data["patients"])
     scheduled_patients = sum(1 for entry in schedule_entries if entry[1] != "NOT SCHEDULED")
     unscheduled_patients = total_patients - scheduled_patients
@@ -131,7 +123,6 @@ def display_schedule(data, schedule, fitness=None):
     print(f"- Scheduled patients: {scheduled_patients} ({scheduled_patients/total_patients:.1%})")
     print(f"- Unscheduled patients: {unscheduled_patients} ({unscheduled_patients/total_patients:.1%})")
     
-    # Count patients assigned to their major specialization
     major_spec_count = 0
     minor_spec_count = 0
     
