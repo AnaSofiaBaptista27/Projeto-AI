@@ -6,7 +6,7 @@ import random
 import math
 import copy
 from data_utils import get_available_wards
-from evaluation import fitness_function
+from evaluation import fitness_function, validate_schedule
 
 def initialize_valid_schedule(data):
     """
@@ -39,114 +39,6 @@ def initialize_valid_schedule(data):
             schedule[patient["patient_id"]] = None
     
     return schedule
-
-def validate_schedule(schedule, data):
-    """
-    Validates a schedule against all constraints in the data:
-    1. Patients are scheduled within earliest and latest admission dates
-    2. Patients are assigned to wards matching their specialization
-    3. Ward capacity constraints are respected
-    4. Workload constraints are met
-
-    Args:
-        schedule (dict): {patient_id: (ward_id, admission_day)}
-        data (dict): The problem data dictionary
-
-    Returns:
-        tuple: (is_valid, detailed_report)
-    """
-    days = data["days"]
-    validation_report = {
-        "date_constraints_met": True,
-        "specialization_constraints_met": True,
-        "bed_capacity_violated": [],
-        "workload_capacity_violated": [],
-        "detailed_issues": []
-    }
-    
-    ward_bed_usage = {}
-    ward_workload = {}
-    
-    for ward in data["ward_details"]:
-        ward_id = ward["ward_id"]
-        ward_bed_usage[ward_id] = [ward["carryover_patients"][day] for day in range(days)]
-        ward_workload[ward_id] = [ward["carryover_workload"][day] for day in range(days)]
-    
-    for patient in data["patients"]:
-        patient_id = patient["patient_id"]
-        
-        if patient_id not in schedule or schedule[patient_id] is None:
-            validation_report["detailed_issues"].append(
-                f"Patient {patient_id} not scheduled")
-            continue
-            
-        ward_id, admission_day = schedule[patient_id]
-        
-        if admission_day < patient["earliest_admission"] or admission_day > patient["latest_admission"]:
-            validation_report["date_constraints_met"] = False
-            validation_report["detailed_issues"].append(
-                f"Patient {patient_id}: Scheduled on day {admission_day}, but allowed range is " +
-                f"{patient['earliest_admission']}-{patient['latest_admission']}")
-        
-        specialization_ok = False
-        assigned_ward = None
-        for ward in data["ward_details"]:
-            if ward["ward_id"] == ward_id:
-                assigned_ward = ward
-                if ward["major_specialisation"] == patient["specialisation"]:
-                    specialization_ok = True
-                elif patient["specialisation"] in ward["minor_specialisations"] and ward["minor_specialisations"][0] != "NONE":
-                    specialization_ok = True
-                break
-        
-        if not specialization_ok:
-            validation_report["specialization_constraints_met"] = False
-            validation_report["detailed_issues"].append(
-                f"Patient {patient_id}: Specialization {patient['specialisation']} doesn't match ward {ward_id}")
-        
-        for day_offset in range(patient["length_of_stay"]):
-            current_day = admission_day + day_offset
-            if current_day < days:
-                ward_bed_usage[ward_id][current_day] += 1
-                
-                workload_factor = 1.0
-                if assigned_ward["major_specialisation"] != patient["specialisation"]:
-                    for specialism in data["specialisms"]:
-                        if specialism["specialism_id"] == patient["specialisation"]:
-                            workload_factor = specialism["workload_scaling_factor"]
-                            break
-                
-                ward_workload[ward_id][current_day] += patient["workload_per_day"][day_offset] * workload_factor
-    
-    for ward in data["ward_details"]:
-        ward_id = ward["ward_id"]
-        bed_capacity = ward["bed_capacity"]
-        
-        for day in range(days):
-            if ward_bed_usage[ward_id][day] > bed_capacity:
-                validation_report["bed_capacity_violated"].append(
-                    f"Ward {ward_id} on day {day}: {ward_bed_usage[ward_id][day]} beds used, capacity is {bed_capacity}")
-    
-    for ward in data["ward_details"]:
-        ward_id = ward["ward_id"]
-        workload_capacity = ward["workload_capacity"]
-        
-        for day in range(days):
-            if ward_workload[ward_id][day] > workload_capacity:
-                validation_report["workload_capacity_violated"].append(
-                    f"Ward {ward_id} on day {day}: {ward_workload[ward_id][day]:.2f} workload, capacity is {workload_capacity}")
-    
-    is_valid = (
-        validation_report["date_constraints_met"] and
-        validation_report["specialization_constraints_met"] and
-        len(validation_report["bed_capacity_violated"]) == 0 and
-        len(validation_report["workload_capacity_violated"]) == 0
-    )
-    
-    validation_report["daily_bed_usage"] = ward_bed_usage
-    validation_report["daily_workload"] = ward_workload
-
-    return is_valid, validation_report
 
 def initialize_population(data, population_size):
     """

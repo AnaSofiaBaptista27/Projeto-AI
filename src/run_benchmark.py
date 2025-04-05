@@ -46,7 +46,7 @@ def run_benchmark(instance_pattern, num_runs=10, output_dir="results"):
     
     detailed_headers = [
         "instance", "algorithm", "run", "fitness", "time", "iterations", 
-        "valid_percentage", "is_valid", "bed_violations", "workload_violations","data_violations", "specialization_violations"
+        "valid_percentage", "is_valid", "bed_violations", "workload_violations","date_violations", "specialization_violations"
     ]
     
     # Escrever cabeçalhos nos arquivos CSV
@@ -158,8 +158,8 @@ def run_benchmark(instance_pattern, num_runs=10, output_dir="results"):
                     instance_name, alg_name, run, best_fitness, execution_time, iterations,
                     valid_percentage, is_valid, len(validation_report["bed_capacity_violated"]),
                     len(validation_report["workload_capacity_violated"]),
-                    len(validation_report.get("data_violated", [])),
-                    len(validation_report.get("specialization_violated", []))
+                    validation_report.get("date_constraints_met"),
+                    validation_report.get("specialization_constraints_met")
                 ]
                 detailed_results.append(detailed_result)
                 
