@@ -13,7 +13,7 @@ import threading
 import time
 
 from data_utils import read_dat_file_from_path
-from algorithms import initialize_valid_schedule, hill_climbing, simulated_annealing, tabu_search
+from algorithms import initialize_valid_schedule, hill_climbing, simulated_annealing, tabu_search, genetic_algorithm
 from evaluation import fitness_function, validate_schedule
 from visualization import print_validation_results, display_schedule
 
@@ -87,6 +87,7 @@ class HospitalSchedulerGUI:
         ttk.Radiobutton(algo_frame, text="Hill Climbing", variable=self.algo_var, value="hill_climbing").pack(anchor=tk.W, pady=2, padx=10)
         ttk.Radiobutton(algo_frame, text="Simulated Annealing", variable=self.algo_var, value="simulated_annealing").pack(anchor=tk.W, pady=2, padx=10)
         ttk.Radiobutton(algo_frame, text="Tabu Search", variable=self.algo_var, value="tabu_search").pack(anchor=tk.W, pady=2, padx=10)
+        ttk.Radiobutton(algo_frame, text="Genetic Algorithm", variable=self.algo_var, value="genetic_algorithm").pack(anchor=tk.W, pady=2, padx=10)
         ttk.Radiobutton(algo_frame, text="Initial Solution", variable=self.algo_var, value="initial_solution").pack(anchor=tk.W, pady=2, padx=10)
         
         # Parameters frame - we will populate this based on the algorithm selected
@@ -98,6 +99,33 @@ class HospitalSchedulerGUI:
         
         # Run button
         ttk.Button(algo_frame, text="Run Algorithm", command=self.run_algorithm).pack(pady=10, padx=10, fill=tk.X)
+
+    
+    def create_ga_params(self):
+        # Clear the frame first
+        for widget in self.params_frame.winfo_children():
+            widget.destroy()
+            
+        # Genetic Algorithm parameters
+        ttk.Label(self.params_frame, text="Population Size:").grid(row=0, column=0, padx=5, pady=2, sticky=tk.W)
+        self.ga_pop_size = ttk.Entry(self.params_frame, width=10)
+        self.ga_pop_size.insert(0, "100")
+        self.ga_pop_size.grid(row=0, column=1, padx=5, pady=2)
+        
+        ttk.Label(self.params_frame, text="Generations:").grid(row=1, column=0, padx=5, pady=2, sticky=tk.W)
+        self.ga_generations = ttk.Entry(self.params_frame, width=10)
+        self.ga_generations.insert(0, "300")
+        self.ga_generations.grid(row=1, column=1, padx=5, pady=2)
+        
+        ttk.Label(self.params_frame, text="Mutation Rate:").grid(row=2, column=0, padx=5, pady=2, sticky=tk.W)
+        self.ga_mutation = ttk.Entry(self.params_frame, width=10)
+        self.ga_mutation.insert(0, "0.1")
+        self.ga_mutation.grid(row=2, column=1, padx=5, pady=2)
+        
+        ttk.Label(self.params_frame, text="Crossover Rate:").grid(row=3, column=0, padx=5, pady=2, sticky=tk.W)
+        self.ga_crossover = ttk.Entry(self.params_frame, width=10)
+        self.ga_crossover.insert(0, "0.8")
+        self.ga_crossover.grid(row=3, column=1, padx=5, pady=2)
 
     def create_output_frame(self):
         output_frame = ttk.LabelFrame(self.main_frame, text="Output")
@@ -397,12 +425,46 @@ class HospitalSchedulerGUI:
                     'valid': is_valid,
                     'time': time.strftime("%H:%M:%S")
                 })
+
+            elif algorithm == "genetic_algorithm":
+                pop_size = int(self.ga_pop_size.get())
+                generations = int(self.ga_generations.get())
+                mutation_rate = float(self.ga_mutation.get())
+                crossover_rate = float(self.ga_crossover.get())
                 
+                best_fitness, best_schedule = genetic_algorithm(
+                    self.data, 
+                    population_size=pop_size,
+                    mutation_rate=mutation_rate,
+                    crossover_rate=crossover_rate, 
+                    max_generations=generations
+                )
+                
+            
+                # Save results
+                self.current_schedule = best_schedule
+                self.best_fitness = best_fitness
+                is_valid, validation_report = validate_schedule(best_schedule, self.data)
+                self.validation_report = validation_report
+                
+                # Display results
+                display_schedule(self.data, best_schedule, best_fitness)
+                print_validation_results(self.data, is_valid, validation_report)
+                
+                # Add to history
+                self.run_history.append({
+                    'algorithm': 'Genetic Algorithm',
+                    'fitness': best_fitness,
+                    'valid': is_valid,
+                    'time': time.strftime("%H:%M:%S")
+                })    
+                    
             self.root.after(0, lambda: self._finish_algorithm(progress_window))
                 
         except Exception as e:
-            print(f"Error running algorithm: {e}")
-            self.root.after(0, lambda: self._handle_algorithm_error(progress_window, str(e)))
+            error_msg = str(e)
+            print(f"Error running algorithm: {error_msg}")
+            self.root.after(0, lambda error=error_msg: self._handle_algorithm_error(progress_window, error))
 
     def _finish_algorithm(self, progress_window):
         # Update UI from main thread

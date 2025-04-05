@@ -159,6 +159,28 @@ def validate_schedule(schedule, data):
 
     return is_valid, validation_report
 
+def initialize_population(data, population_size):
+    """
+    Creates an initial population of random solutions.
+    Each solution is a schedule: {patient_id: (wardid, day)}
+    """
+    population = []
+    for _ in range(population_size):
+        schedule = {}
+        for patient in data["patients"]:
+            # Randomly assign patient to a ward and day within their limits
+            available_wards = get_available_wards(data, patient)
+            if available_wards:
+                ward_id = random.choice(available_wards)
+                day = random.randint(patient["earliest_admission"],
+                                     patient["latest_admission"])
+                schedule[patient["patient_id"]] = (ward_id, day)
+            else:
+                # Patient cannot be scheduled
+                schedule[patient["patient_id"]] = None
+        population.append(schedule)
+    return population
+
 def get_neighbor(data, schedule):
     """
     Generates a neighboring solution using various modification strategies.
@@ -767,29 +789,6 @@ def tabu_search(data, max_iterations=1000, tabu_tenure=20, num_neighbors=15):
     
     return best_schedule, best_fitness
 
-import random
-
-def initialize_population(data, population_size):
-    """
-    Creates an initial population of random solutions.
-    Each solution is a schedule: {patient_id: (ward_id, day)}
-    """
-    population = []
-    for _ in range(population_size):
-        schedule = {}
-        for patient in data["patients"]:
-            # Randomly assign patient to a ward and day within their limits
-            available_wards = get_available_wards(data, patient)
-            if available_wards:
-                ward_id = random.choice(available_wards)
-                day = random.randint(patient["earliest_admission"],
-                                     patient["latest_admission"])
-                schedule[patient["patient_id"]] = (ward_id, day)
-            else:
-                # Patient cannot be scheduled
-                schedule[patient["patient_id"]] = None
-        population.append(schedule)
-    return population
 
 def selection(population, fitness_values):
     """
@@ -862,7 +861,7 @@ def genetic_algorithm(data, population_size=100, mutation_rate=0.1,
             best_fitness = fitness_values[best_index]
             best_schedule = population[best_index]
 
-        print(f"Generation {generation + 1}: Best Fitness = {best_fitness}")
+        print(f"Iteration {generation + 1}: Best Fitness = {best_fitness}")
 
         # 3. Selection
         parents = selection(population, fitness_values)
