@@ -20,6 +20,8 @@ def main():
             app.create_sa_params()
         elif algo == "tabu_search":
             app.create_tabu_params()
+        elif algo == "genetic_algorithm":
+            app.create_ga_params()
         elif algo == "initial_solution":
             app.create_initial_solution_params()
     

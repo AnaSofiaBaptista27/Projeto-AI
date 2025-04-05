@@ -159,6 +159,28 @@ def validate_schedule(schedule, data):
 
     return is_valid, validation_report
 
+def initialize_population(data, population_size):
+    """
+    Creates an initial population of random solutions.
+    Each solution is a schedule: {patient_id: (wardid, day)}
+    """
+    population = []
+    for _ in range(population_size):
+        schedule = {}
+        for patient in data["patients"]:
+            # Randomly assign patient to a ward and day within their limits
+            available_wards = get_available_wards(data, patient)
+            if available_wards:
+                ward_id = random.choice(available_wards)
+                day = random.randint(patient["earliest_admission"],
+                                     patient["latest_admission"])
+                schedule[patient["patient_id"]] = (ward_id, day)
+            else:
+                # Patient cannot be scheduled
+                schedule[patient["patient_id"]] = None
+        population.append(schedule)
+    return population
+
 def get_neighbor(data, schedule):
     """
     Generates a neighboring solution using various modification strategies.
@@ -769,237 +791,96 @@ def tabu_search(data, max_iterations=1000, tabu_tenure=20, num_neighbors=15):
     return best_schedule, best_fitness
 
 
-def track_fitness_evolution(data, algorithm_type, **kwargs):
+def selection(population, fitness_values):
     """
-    Executes the specified algorithm while tracking fitness evolution over iterations.
-    
-    Args:
-        data: Problem data
-        algorithm_type: "hill_climbing", "simulated_annealing", or "tabu_search"
-        **kwargs: Parameters specific to the algorithm
-    
-    Returns:
-        best_schedule: The optimized schedule
-        best_fitness: The best fitness value
-        fitness_history: List of fitness values at each iteration
+    Selects parents for the next generation using tournament selection.
     """
-    fitness_history = []
-    
-    if algorithm_type == "hill_climbing":
-        # Extract parameters or use defaults
-        max_iterations = kwargs.get("max_iterations", 1000)
-        max_stagnation = kwargs.get("max_stagnation", 100)
-        num_neighbors = kwargs.get("num_neighbors", 10)
-        
-        # Start with a valid schedule
-        current_schedule = initialize_valid_schedule(data)
-        current_fitness = fitness_function(data, current_schedule)
-        
-        best_schedule = copy.deepcopy(current_schedule)
-        best_fitness = current_fitness
-        
-        # Add initial fitness to history
-        fitness_history.append(best_fitness)
-        
-        iteration = 0
-        stagnation_count = 0
-        
-        while iteration < max_iterations and stagnation_count < max_stagnation:
-            # Generate multiple neighboring solutions
-            neighbors = generate_neighbors(data, current_schedule, num_neighbors)
-            
-            # Find the best neighbor
-            best_neighbor = None
-            best_neighbor_fitness = float('-inf')
-            
-            for neighbor in neighbors:
-                neighbor_fitness = fitness_function(data, neighbor)
-                
-                if neighbor_fitness > best_neighbor_fitness:
-                    best_neighbor = neighbor
-                    best_neighbor_fitness = neighbor_fitness
-            
-            # If the best neighbor is better than current, move to it
-            if best_neighbor is not None and best_neighbor_fitness > current_fitness:
-                current_schedule = copy.deepcopy(best_neighbor)
-                current_fitness = best_neighbor_fitness
-                stagnation_count = 0
-                
-                # Update the best solution if needed
-                if current_fitness > best_fitness:
-                    best_schedule = copy.deepcopy(current_schedule)
-                    best_fitness = current_fitness
+    selected_parents = []
+    for _ in range(len(population)):
+        # Tournament selection: pick k random individuals and select the best
+        k = 3  # Tournament size
+        tournament_indices = random.sample(range(len(population)), k)
+        best_index = max(tournament_indices,
+                         key=lambda i: fitness_values[i])
+        selected_parents.append(population[best_index])
+    return selected_parents
+
+def crossover(parent1, parent2):
+    """
+    Combines two parent schedules to create two offspring schedules.
+    Uses a simple one-point crossover.
+    """
+    offspring1 = parent1.copy()
+    offspring2 = parent2.copy()
+
+    # randomly select a crossover point
+    crossover_point = random.randint(0, len(parent1) - 1)
+
+    # get the patients
+    patients = list(parent1.keys())
+
+    for i in range(crossover_point):
+        patient_id = patients[i]
+        offspring1[patient_id] = parent2[patient_id]
+        offspring2[patient_id] = parent1[patient_id]
+
+    return offspring1, offspring2
+
+def mutate(data, schedule, mutation_rate):
+    """
+    Introduces random changes into a schedule.
+    """
+    mutated_schedule = schedule.copy()
+    for patient in data["patients"]:
+        if random.random() < mutation_rate:
+            available_wards = get_available_wards(data, patient)
+            if available_wards:
+                ward_id = random.choice(available_wards)
+                day = random.randint(patient["earliest_admission"],
+                                     patient["latest_admission"])
+                mutated_schedule[patient["patient_id"]] = (ward_id, day)
             else:
-                stagnation_count += 1
-            
-            # Every 10 iterations, apply a perturbation to escape local optima
-            if stagnation_count > 0 and stagnation_count % 10 == 0:
-                current_schedule = perturb_schedule(data, current_schedule)
-                current_fitness = fitness_function(data, current_schedule)
-            
-            iteration += 1
-            
-            # Record fitness history
-            fitness_history.append(best_fitness)
-        
-        return best_schedule, best_fitness, fitness_history
-    
-    elif algorithm_type == "simulated_annealing":
-        # Extract parameters
-        initial_temperature = kwargs.get("initial_temperature", 1000)
-        cooling_rate = kwargs.get("cooling_rate", 0.995)
-        iterations = kwargs.get("iterations", 10000)
-        
-        current_schedule = initialize_valid_schedule(data)
-        current_fitness = fitness_function(data, current_schedule)
-        
-        best_schedule = copy.deepcopy(current_schedule)
-        best_fitness = current_fitness
-        
-        temperature = initial_temperature
-        stagnation_count = 0
-        max_stagnation = 100  # Limite de estagnação antes de aplicar reaquecimento
-        
-        # Add initial fitness to history
-        fitness_history.append(best_fitness)
-        
-        for i in range(iterations):
-            # Generate neighbor based on temperature
-            if temperature < initial_temperature * 0.3:
-                neighbors = [get_neighbor(data, current_schedule) for _ in range(5)]
-                neighbor_fitnesses = [fitness_function(data, n) for n in neighbors]
-                best_idx = neighbor_fitnesses.index(max(neighbor_fitnesses))
-                neighbor_schedule = neighbors[best_idx]
-                neighbor_fitness = neighbor_fitnesses[best_idx]
+                mutated_schedule[patient["patient_id"]] = None
+    return mutated_schedule
+
+def genetic_algorithm(data, population_size=100, mutation_rate=0.1, 
+                         crossover_rate=0.8, max_generations=300):
+    """
+    Executes the Genetic Algorithm.
+    """
+    population = initialize_population(data, population_size)
+    best_schedule = None
+    best_fitness = float('-inf')
+
+    for generation in range(max_generations):
+        # 1. Evaluate fitness
+        fitness_values = [fitness_function(data, schedule) for schedule in population]
+
+        # 2. Update best solution
+        best_index = max(range(len(population)), key=lambda i: fitness_values[i])
+        if fitness_values[best_index] > best_fitness:
+            best_fitness = fitness_values[best_index]
+            best_schedule = population[best_index]
+
+        print(f"Iteration {generation + 1}: Best Fitness = {best_fitness}")
+
+        # 3. Selection
+        parents = selection(population, fitness_values)
+
+        # 4. Crossover and Mutation
+        new_population = []
+        while len(new_population) < population_size:
+            parent1 = random.choice(parents)
+            parent2 = random.choice(parents)
+            if random.random() < crossover_rate:
+                offspring1, offspring2 = crossover(parent1, parent2)
+                new_population.append(mutate(data, offspring1, mutation_rate))
+                new_population.append(mutate(data, offspring2, mutation_rate))
             else:
-                neighbor_schedule = get_neighbor(data, current_schedule)
-                neighbor_fitness = fitness_function(data, neighbor_schedule)
-            
-            # Check validity
-            is_valid, _ = validate_schedule(neighbor_schedule, data)
-            if not is_valid:
-                continue
-            
-            # Accept the neighbor if better
-            if neighbor_fitness > current_fitness:
-                current_schedule = copy.deepcopy(neighbor_schedule)
-                current_fitness = neighbor_fitness
-                stagnation_count = 0
-                
-                # Update best solution if needed
-                if current_fitness > best_fitness:
-                    best_schedule = copy.deepcopy(current_schedule)
-                    best_fitness = current_fitness
-            else:
-                # Metropolis acceptance criterion
-                delta = neighbor_fitness - current_fitness
-                acceptance_probability = math.exp(delta / temperature)
-                
-                if random.random() < acceptance_probability:
-                    current_schedule = copy.deepcopy(neighbor_schedule)
-                    current_fitness = neighbor_fitness
-                    stagnation_count = 0
-                else:
-                    stagnation_count += 1
-            
-            # Apply reheating if stagnant
-            if stagnation_count >= max_stagnation:
-                temperature = initial_temperature * 0.5
-                stagnation_count = 0
-                
-                # Apply perturbation
-                for _ in range(10):
-                    current_schedule = get_neighbor(data, current_schedule) 
-                current_fitness = fitness_function(data, current_schedule)
-            
-            # Apply cooling
-            temperature *= cooling_rate
-            
-            # Record fitness history
-            fitness_history.append(best_fitness)
-            
-            # Early stopping
-            if temperature < 0.01:
-                break
-        
-        return best_schedule, best_fitness, fitness_history
-    
-    elif algorithm_type == "tabu_search":
-        # Extract parameters
-        max_iterations = kwargs.get("max_iterations", 1000)
-        tabu_tenure = kwargs.get("tabu_tenure", 20)
-        num_neighbors = kwargs.get("num_neighbors", 15)
-        
-        # Start with a valid schedule
-        current_schedule = initialize_valid_schedule(data)
-        current_fitness = fitness_function(data, current_schedule)
-        
-        best_schedule = copy.deepcopy(current_schedule)
-        best_fitness = current_fitness
-        
-        # Initialize tabu list
-        tabu_list = []
-        
-        # Add initial fitness to history
-        fitness_history.append(best_fitness)
-        
-        iteration = 0
-        stagnation_count = 0
-        
-        while iteration < max_iterations and stagnation_count < 50:
-            # Generate neighbors
-            neighbors = generate_neighbors(data, current_schedule, num_neighbors)
-            
-            # Find best non-tabu neighbor
-            best_neighbor = None
-            best_neighbor_fitness = float('-inf')
-            best_move = None
-            
-            for neighbor in neighbors:
-                move = determine_move(current_schedule, neighbor)
-                if move is None:
-                    continue
-                    
-                is_tabu = any(move[0] == tabu_move[0] and move[2] == tabu_move[2] for tabu_move in tabu_list)
-                
-                neighbor_fitness = fitness_function(data, neighbor)
-                
-                if (not is_tabu or neighbor_fitness > best_fitness) and neighbor_fitness > best_neighbor_fitness:
-                    best_neighbor = neighbor
-                    best_neighbor_fitness = neighbor_fitness
-                    best_move = move
-            
-            # Handle stagnation
-            if best_neighbor is None or best_neighbor_fitness <= current_fitness:
-                stagnation_count += 1
-                
-                # Apply diversification
-                if stagnation_count % 10 == 0:
-                    current_schedule = diversify_solution(data, current_schedule, best_schedule)
-                    current_fitness = fitness_function(data, current_schedule)
-            else:
-                # Move to best neighbor
-                current_schedule = copy.deepcopy(best_neighbor)
-                current_fitness = best_neighbor_fitness
-                stagnation_count = 0
-                
-                # Update tabu list
-                if best_move:
-                    tabu_list.append(best_move)
-                    if len(tabu_list) > tabu_tenure:
-                        tabu_list.pop(0)
-                
-                # Update best solution
-                if current_fitness > best_fitness:
-                    best_schedule = copy.deepcopy(current_schedule)
-                    best_fitness = current_fitness
-            
-            iteration += 1
-            
-            # Record fitness history
-            fitness_history.append(best_fitness)
-        
-        return best_schedule, best_fitness, fitness_history
-    
-    else:
-        raise ValueError(f"Unknown algorithm type: {algorithm_type}")
+                new_population.append(mutate(data, parent1, mutation_rate))
+                new_population.append(mutate(data, parent2, mutation_rate))
+
+        # 5. Replace population
+        population = new_population[:population_size]
+
+    return best_fitness, best_schedule
