@@ -584,7 +584,7 @@ def hill_climbing(data, max_iterations=5000, max_stagnation=100, num_neighbors=1
             if current_fitness > best_fitness:
                 best_schedule = copy.deepcopy(current_schedule)
                 best_fitness = current_fitness
-                print(f"Iteration {iteration + 1}: Nova best fitness = {best_fitness:.4f}")
+                print(f"Iteration {iteration + 1}: New best fitness = {best_fitness:.4f}")
         else:
             stagnation_count += 1
         
