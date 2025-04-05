@@ -112,7 +112,7 @@ class HospitalSchedulerGUI:
         self.ga_pop_size.insert(0, "100")
         self.ga_pop_size.grid(row=0, column=1, padx=5, pady=2)
         
-        ttk.Label(self.params_frame, text="Generations:").grid(row=1, column=0, padx=5, pady=2, sticky=tk.W)
+        ttk.Label(self.params_frame, text="Iterations:").grid(row=1, column=0, padx=5, pady=2, sticky=tk.W)
         self.ga_generations = ttk.Entry(self.params_frame, width=10)
         self.ga_generations.insert(0, "300")
         self.ga_generations.grid(row=1, column=1, padx=5, pady=2)
@@ -200,7 +200,7 @@ class HospitalSchedulerGUI:
         
         ttk.Label(self.params_frame, text="Iterations:").grid(row=2, column=0, padx=5, pady=2, sticky=tk.W)
         self.sa_iter = ttk.Entry(self.params_frame, width=10)
-        self.sa_iter.insert(0, "10000")
+        self.sa_iter.insert(0, "1000")
         self.sa_iter.grid(row=2, column=1, padx=5, pady=2)
 
     def create_tabu_params(self):
@@ -572,46 +572,64 @@ class HospitalSchedulerGUI:
         for widget in self.graph_area.winfo_children():
             widget.destroy()
             
-        # Analyze patient distribution by day
-        day_counts = [0] * self.data['days']
-        ward_counts = {}
+        # Analisa distribuição de pacientes por dia e por ala
+        days = self.data['days']
+        ward_ids = set()
         
+        # Primeiro identifica todas as alas usadas
+        for patient in self.data['patients']:
+            patient_id = patient['patient_id']
+            assignment = self.current_schedule.get(patient_id)
+            if assignment:
+                ward_id, _ = assignment
+                ward_ids.add(ward_id)
+        
+        ward_ids = sorted(list(ward_ids))
+        
+        # Prepara uma matriz para contar pacientes por dia e por ala
+        day_ward_counts = {ward_id: [0] * days for ward_id in ward_ids}
+        
+        # Conta admissões por dia e por ala
         for patient in self.data['patients']:
             patient_id = patient['patient_id']
             assignment = self.current_schedule.get(patient_id)
             
             if assignment:
                 ward_id, admission_day = assignment
-                
-                # Count admission by day
-                if admission_day < len(day_counts):
-                    day_counts[admission_day] += 1
-                
-                # Count by ward
-                ward_counts[ward_id] = ward_counts.get(ward_id, 0) + 1
+                if admission_day < days:
+                    day_ward_counts[ward_id][admission_day] += 1
         
-        # Create a figure with two subplots
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 5))
+        # Cria o gráfico com barras agrupadas
+        fig, ax = plt.subplots(figsize=(12, 6))
         
-        # Plot patient admissions by day
-        ax1.bar(range(len(day_counts)), day_counts)
-        ax1.set_title('Patient Admissions by Day')
-        ax1.set_xlabel('Day')
-        ax1.set_ylabel('Number of Admissions')
+        # Define uma paleta de cores
+        colors = plt.cm.tab20(np.linspace(0, 1, len(ward_ids)))
         
-        # Plot patient distribution by ward
-        wards = list(ward_counts.keys())
-        counts = [ward_counts[ward] for ward in wards]
+        # Calcula as posições das barras
+        num_wards = len(ward_ids)
+        bar_width = 0.15  # Barras mais finas
         
-        ax2.bar(wards, counts)
-        ax2.set_title('Patients by Ward')
-        ax2.set_xlabel('Ward')
-        ax2.set_ylabel('Number of Patients')
-        ax2.tick_params(axis='x', rotation=45)
+        # Calcula deslocamentos para cada grupo de barras
+        offsets = np.arange(-(num_wards-1)/2, (num_wards)/2) * bar_width
         
+        # Para cada ala, desenha uma barra para cada dia
+        for i, ward_id in enumerate(ward_ids):
+            counts = day_ward_counts[ward_id]
+            x_positions = np.array(range(days)) + offsets[i]
+            ax.bar(x_positions, counts, width=bar_width, label=f'Ala {ward_id}', color=colors[i])
+        
+        # Configura o gráfico
+        ax.set_title('Distribuição de Pacientes por Dia e Ala')
+        ax.set_xlabel('Dia')
+        ax.set_ylabel('Número de Pacientes')
+        ax.set_xticks(range(days))
+        ax.set_xticklabels([f'Dia {i}' for i in range(days)])
+        ax.legend(title='Alas')
+        
+        # Ajusta a área de visualização
         plt.tight_layout()
         
-        # Embed the graph in tkinter
+        # Incorpora o gráfico no tkinter
         canvas = FigureCanvasTkAgg(fig, master=self.graph_area)
         canvas.draw()
         canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
