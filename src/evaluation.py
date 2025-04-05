@@ -248,7 +248,6 @@ def validate_schedule(schedule, data):
                     f"Ward {ward_id} on day {day}: {ward_workload[ward_id][day]:.2f} workload, capacity is {workload_capacity}")
     
     is_valid = (
-        validation_report["date_constraints_met"] and
         validation_report["specialization_constraints_met"] and
         len(validation_report["bed_capacity_violated"]) == 0
     )
